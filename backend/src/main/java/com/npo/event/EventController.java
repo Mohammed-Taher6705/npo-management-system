@@ -24,7 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Sorts;
 import com.npo.common.DatabaseConnection;
+import com.npo.common.IIterator;
 import com.npo.ticket.BasicTicket;
 import com.npo.ticket.ITicket;
 import com.npo.ticket.MealDecorator;
@@ -39,6 +41,8 @@ import com.npo.user.Volunteer;
  * Controller (MVC) for events. View: React EventPage (JSON over REST).
  * Decorator: buildTicket() wraps a BasicTicket with the extras the user chose.
  * Observer: register / changeStatus on Event notify the attendees.
+ * State: status changes go through the event's current EventState (invalid moves -> 409).
+ * Iterator: registrations are read with IIterator.
  */
 @RestController
 @RequestMapping("/api/events")
@@ -99,6 +103,10 @@ public class EventController {
         User user = loadUser(text(data, "userId"));
         ITicket ticket = buildTicket(data);                       // Decorator
 
+        if (!e.getState().canRegister()) {                        // State: only UPCOMING events take registrations
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Registration is closed: event is " + e.getStatus());
+        }
         if (e.isFull()) {                                         // client requirement: waiting list
             if (!e.joinWaitingList(user, ticket)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -109,7 +117,7 @@ public class EventController {
 
         if (!e.register(user, ticket)) {                          // Observer: attendee is attached + notified
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Registration refused: event not upcoming, or user already registered");
+                    "Registration refused: user already registered");
         }
         return toResponse(e);
     }
@@ -131,8 +139,46 @@ public class EventController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown status: " + status);
         }
         Event e = loadEvent(id);
-        e.changeStatus(status);
+        e.changeStatus(status);                                   // State: may throw IllegalStateException
         return toResponse(e);
+    }
+
+    // POST /api/events/{id}/remind   body: { message: "optional extra text" }   (only for UPCOMING events)
+    @PostMapping("/{id}/remind")
+    public Map<String, Object> sendReminder(@PathVariable String id, @RequestBody(required = false) Map<String, Object> data) {
+        Event e = loadEvent(id);
+        Object msg = data == null ? null : data.get("message");
+        EventReminder reminder = new EventReminder(e, msg == null ? "" : msg.toString());
+        reminder.sendToAll();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", reminder.getId());
+        out.put("eventId", e.getId());
+        out.put("sendDate", reminder.getSendDate());
+        out.put("daysBefore", reminder.getDaysBefore());
+        out.put("message", reminder.getMessage());
+        out.put("recipients", reminder.getRecipients());
+        out.put("status", reminder.getStatus());
+        return out;
+    }
+
+    // GET /api/events/{id}/reminders   (newest first)
+    @GetMapping("/{id}/reminders")
+    public List<Map<String, Object>> listReminders(@PathVariable String id) {
+        loadEvent(id);                                            // 404 if the event does not exist
+        List<Map<String, Object>> result = new ArrayList<>();
+        List<Document> docs = DatabaseConnection.getInstance().getCollection("event_reminders")
+                .find(Filters.eq("eventId", id)).sort(Sorts.descending("sendDate")).into(new ArrayList<>());
+        for (Document d : docs) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", d.getObjectId("_id").toHexString());
+            m.put("sendDate", d.getDate("sendDate"));
+            m.put("daysBefore", d.get("daysBefore"));
+            m.put("message", d.getString("message"));
+            m.put("recipients", d.get("recipients"));
+            m.put("status", d.getString("status"));
+            result.add(m);
+        }
+        return result;
     }
 
     // GET /api/events/{id}/attendees
@@ -195,6 +241,9 @@ public class EventController {
         out.put("location", e.getLocation());
         out.put("capacity", e.getCapacity());
         out.put("status", e.getStatus());
+        out.put("nextStatuses", e.getState().nextStatuses());      // State: moves allowed from here
+        out.put("canRegister", e.getState().canRegister());
+        out.put("canRemind", e.getState().canRemind());
         out.put("registrations", registrationsOf(e));
         List<Map<String, Object>> waiting = new ArrayList<>();
         for (User u : e.getWaitingList()) {
@@ -209,7 +258,9 @@ public class EventController {
 
     private static List<Map<String, Object>> registrationsOf(Event e) {
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Registration r : e.getRegistrations()) {
+        IIterator<Registration> it = e.getRegistrations().createIterator();   // Iterator pattern
+        while (it.hasNext()) {
+            Registration r = it.next();
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("userId", r.getAttendee().getId());
             m.put("name", r.getAttendee().getName());
@@ -247,6 +298,13 @@ public class EventController {
         return "Invalid input: " + e.getMessage();
     }
 
+    /** State pattern: a move the current state does not allow becomes a clean 409. */
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public String invalidMove(IllegalStateException e) {
+        return e.getMessage();
+    }
+
     @DeleteMapping("/{id}/waitlist/{userId}")
     public Map<String, Object> leaveWaitingList(@PathVariable String id, @PathVariable String userId) {
         Event e = loadEvent(id);
@@ -255,14 +313,11 @@ public class EventController {
     }
 
     @PutMapping("/{id}/attend/{userId}")
-   public Map<String, Object> markAttended(@PathVariable String id, @PathVariable String userId) {
-       Event e = loadEvent(id);
-       for (Registration r : e.getRegistrations()) {
-           if (r.getAttendee().getId().equals(userId)) {
-               r.markAttended();
-           }
-       }
-       e.edit();
-       return toResponse(e);
-   }
+    public Map<String, Object> markAttended(@PathVariable String id, @PathVariable String userId) {
+        Event e = loadEvent(id);
+        if (!e.markAttended(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User is not registered for this event");
+        }
+        return toResponse(e);
+    }
 }

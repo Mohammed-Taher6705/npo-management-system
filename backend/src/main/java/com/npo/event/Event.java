@@ -6,15 +6,18 @@ import java.util.List;
 
 import org.bson.Document;
 
+import com.npo.common.CollectionIterator;
 import com.npo.common.DatabaseConnection;
+import com.npo.common.IIterator;
 import com.npo.common.IObserver;
 import com.npo.common.ISubject;
 import com.npo.ticket.ITicket;
 import com.npo.user.User;
 
 /**
- * Observer pattern: the Subject.
- * Registered attendees are observers; they are notified when the event changes.
+ * Observer pattern: the Subject. Registered attendees are observers.
+ * State pattern: the Context. The current EventState decides what is allowed.
+ * Iterator pattern: registrations and the waiting list are aggregates walked with IIterator.
  */
 public class Event implements ISubject {
     private String id;
@@ -23,11 +26,11 @@ public class Event implements ISubject {
     private Date date;
     private String location;
     private int capacity;
-    private String status;      // "UPCOMING", "ONGOING", "COMPLETED", "CANCELLED"
-    private List<Registration> registrations = new ArrayList<>();
-    private List<Registration> waitingList = new ArrayList<>();   // client requirement
+    private EventState state;                                              // State pattern
+    private RegistrationCollection registrations = new RegistrationCollection();   // Iterator pattern
+    private WaitingListCollection waitingList = new WaitingListCollection();       // client requirement
     private List<IObserver> observers = new ArrayList<>();
-    private String lastChange = "";                               // text sent to observers
+    private String lastChange = "";                                        // text sent to observers
 
     public Event() {
     }
@@ -38,7 +41,7 @@ public class Event implements ISubject {
         this.date = date;
         this.location = location;
         this.capacity = capacity;
-        this.status = "UPCOMING";
+        this.state = new UpcomingState();
     }
 
     public void create() {
@@ -56,26 +59,28 @@ public class Event implements ISubject {
         this.date = doc.getDate("date");
         this.location = doc.getString("location");
         this.capacity = doc.getInteger("capacity");
-        this.status = doc.getString("status");
+        this.state = EventState.fromName(doc.getString("status"));
 
-        waitingList = new ArrayList<>();
+        waitingList = new WaitingListCollection();
         List<Document> waitDocs = doc.getList("waitingList", Document.class);
         if (waitDocs != null) {                       // old events have no waitingList
             for (Document w : waitDocs) {
                 Registration r = new Registration();
                 r.load(w);
-                waitingList.add(r);
+                waitingList.enqueue(r);
             }
         }
 
-        registrations = new ArrayList<>();
+        registrations = new RegistrationCollection();
         observers = new ArrayList<>();
         List<Document> regDocs = doc.getList("registrations", Document.class);
-        for (Document regDoc : regDocs) {
-            Registration r = new Registration();
-            r.load(regDoc);
-            registrations.add(r);
-            attach(r.getAttendee());          // every attendee observes the event
+        if (regDocs != null) {
+            for (Document regDoc : regDocs) {
+                Registration r = new Registration();
+                r.load(regDoc);
+                registrations.add(r);
+                attach(r.getAttendee());          // every attendee observes the event
+            }
         }
         return this;
     }
@@ -85,13 +90,15 @@ public class Event implements ISubject {
     }
 
     public void delete() {
-        changeStatus("CANCELLED");            // attendees are told before it disappears
+        if (!state.isClosed()) {
+            state.cancel(this);                   // attendees are told before it disappears
+        }
         DatabaseConnection.getInstance().delete("events", id);
     }
 
-    // returns false if the event is full, not upcoming, or the user is already registered
+    // returns false if the state does not allow registration, the event is full, or the user is already registered
     public boolean register(User u, ITicket t) {
-        if (!status.equals("UPCOMING") || isFull() || isRegistered(u)) {
+        if (!state.canRegister() || isFull() || registrations.contains(u.getId())) {
             return false;
         }
         registrations.add(new Registration(u, t));
@@ -104,12 +111,9 @@ public class Event implements ISubject {
     }
 
     public void cancelRegistration(User u) {
-        for (int i = 0; i < registrations.size(); i++) {
-            if (registrations.get(i).getAttendee().getId().equals(u.getId())) {
-                detach(registrations.get(i).getAttendee());
-                registrations.remove(i);
-                break;
-            }
+        Registration removed = registrations.remove(u.getId());
+        if (removed != null) {
+            detach(removed.getAttendee());
         }
         edit();
         promoteFromWaitingList();             // free spot goes to the first one waiting
@@ -117,17 +121,59 @@ public class Event implements ISubject {
 
     public List<User> getAttendees() {
         List<User> attendees = new ArrayList<>();
-        for (Registration r : registrations) {
-            attendees.add(r.getAttendee());
+        IIterator<Registration> it = registrations.createIterator();
+        while (it.hasNext()) {
+            attendees.add(it.next().getAttendee());
         }
         return attendees;
     }
 
-    public void changeStatus(String newStatus) {
-        status = newStatus;
+    // ----- State pattern -----
+
+    /** Asks the current state to move to the requested status; invalid moves throw IllegalStateException. */
+    public void changeStatus(String target) {
+        if ("ONGOING".equals(target)) {
+            state.start(this);
+        } else if ("COMPLETED".equals(target)) {
+            state.complete(this);
+        } else if ("CANCELLED".equals(target)) {
+            state.cancel(this);
+        } else {
+            throw new IllegalStateException("'" + title + "' cannot move from " + getStatus() + " to " + target);
+        }
+    }
+
+    /** Called only by the state objects: switch state, save, and notify every attendee. */
+    void transitionTo(EventState next) {
+        state = next;
         edit();
-        lastChange = "Event '" + title + "' is now " + status;
+        lastChange = "Event '" + title + "' is now " + state.getName();
         notifyObservers();
+    }
+
+    // ----- Extra: event reminder -----
+
+    /** Sends a reminder to every registered attendee. Returns how many were reminded. */
+    public int remind(String note) {
+        if (!state.canRemind()) {
+            throw new IllegalStateException("Reminders can only be sent for upcoming events ('"
+                    + title + "' is " + getStatus() + ")");
+        }
+        lastChange = "Reminder: '" + title + "' is on " + date + " at " + location
+                + (note == null || note.isBlank() ? "" : ". " + note.trim());
+        notifyObservers();
+        return registrations.size();
+    }
+
+    // ----- client requirement: attendance -----
+    public boolean markAttended(String userId) {
+        Registration r = registrations.find(userId);
+        if (r == null) {
+            return false;
+        }
+        r.markAttended();
+        edit();
+        return true;
     }
 
     // ----- client requirement: waiting list -----
@@ -136,62 +182,41 @@ public class Event implements ISubject {
     }
 
     public boolean joinWaitingList(User u, ITicket t) {
-        if (!status.equals("UPCOMING") || !isFull() || isRegistered(u) || isWaiting(u)) {
+        if (!state.canRegister() || !isFull() || registrations.contains(u.getId()) || waitingList.contains(u.getId())) {
             return false;
         }
-        waitingList.add(new Registration(u, t));
+        int position = waitingList.enqueue(new Registration(u, t));
         edit();
-        lastChange = "'" + title + "' is full. You are number " + waitingList.size() + " on the waiting list.";
+        lastChange = "'" + title + "' is full. You are number " + position + " on the waiting list.";
         u.update(this);
         return true;
     }
 
     public void leaveWaitingList(User u) {
-        for (int i = 0; i < waitingList.size(); i++) {
-            if (waitingList.get(i).getAttendee().getId().equals(u.getId())) {
-                waitingList.remove(i);
-                break;
-            }
-        }
+        waitingList.remove(u.getId());
         edit();
     }
 
     public List<User> getWaitingList() {
         List<User> users = new ArrayList<>();
-        for (Registration r : waitingList) {
-            users.add(r.getAttendee());
+        IIterator<Registration> it = waitingList.createIterator();
+        while (it.hasNext()) {
+            users.add(it.next().getAttendee());
         }
         return users;
     }
 
+    /** Moves the first person waiting into the free seat (if the state still allows registration). */
     private void promoteFromWaitingList() {
-        if (!status.equals("UPCOMING") || isFull() || waitingList.isEmpty()) {
+        if (!state.canRegister() || isFull() || waitingList.isEmpty()) {
             return;
         }
-        Registration first = waitingList.remove(0);
+        Registration first = waitingList.dequeue();
         registrations.add(first);
         attach(first.getAttendee());
         edit();
         lastChange = "A spot opened: you are now registered for '" + title + "' on " + date;
         first.getAttendee().update(this);
-    }
-
-    private boolean isRegistered(User u) {
-        for (Registration r : registrations) {
-            if (r.getAttendee().getId().equals(u.getId())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean isWaiting(User u) {
-        for (Registration r : waitingList) {
-            if (r.getAttendee().getId().equals(u.getId())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     // ----- Observer pattern (ISubject) -----
@@ -207,8 +232,9 @@ public class Event implements ISubject {
 
     @Override
     public void notifyObservers() {
-        for (IObserver o : observers) {
-            o.update(this);
+        IIterator<IObserver> it = new CollectionIterator<>(observers);    // Iterator pattern
+        while (it.hasNext()) {
+            it.next().update(this);
         }
     }
 
@@ -224,8 +250,9 @@ public class Event implements ISubject {
     public Date getDate() { return date; }
     public String getLocation() { return location; }
     public int getCapacity() { return capacity; }
-    public String getStatus() { return status; }
-    public List<Registration> getRegistrations() { return registrations; }
+    public String getStatus() { return state.getName(); }
+    public EventState getState() { return state; }
+    public RegistrationCollection getRegistrations() { return registrations; }
 
     public void setTitle(String title) { this.title = title; }
     public void setDate(Date date) { this.date = date; }
@@ -233,26 +260,28 @@ public class Event implements ISubject {
 
     public void setCapacity(int capacity) {
         this.capacity = capacity;
-        while (!isFull() && !waitingList.isEmpty() && status.equals("UPCOMING")) {
+        while (!isFull() && !waitingList.isEmpty() && state.canRegister()) {
             promoteFromWaitingList();         // more seats -> people waiting get them
         }
     }
 
     private Document toDocument() {
         List<Document> regDocs = new ArrayList<>();
-        for (Registration r : registrations) {
-            regDocs.add(r.toDocument());
+        IIterator<Registration> regs = registrations.createIterator();
+        while (regs.hasNext()) {
+            regDocs.add(regs.next().toDocument());
         }
         List<Document> waitDocs = new ArrayList<>();
-        for (Registration r : waitingList) {
-            waitDocs.add(r.toDocument());
+        IIterator<Registration> waits = waitingList.createIterator();
+        while (waits.hasNext()) {
+            waitDocs.add(waits.next().toDocument());
         }
         return new Document("title", title)
                 .append("eventType", eventType)
                 .append("date", date)
                 .append("location", location)
                 .append("capacity", capacity)
-                .append("status", status)
+                .append("status", state.getName())
                 .append("registrations", regDocs)
                 .append("waitingList", waitDocs);
     }

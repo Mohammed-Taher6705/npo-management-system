@@ -1,11 +1,12 @@
 // View for EventController (MVC).
 // Decorator: the ticket options (VIP, meal) are sent to the backend, which wraps a BasicTicket.
 // Observer: registering or changing the status notifies the attendees; their messages are shown below.
+// State: the backend sends the moves allowed from the current state (nextStatuses), so only valid buttons show.
+// Extra: reminders are sent to every attendee of an upcoming event.
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 
 const day = d => new Date(d).toLocaleDateString('en-CA')
-const STATUSES = ['UPCOMING', 'ONGOING', 'COMPLETED', 'CANCELLED']
 const EMPTY_EVENT = { title: '', eventType: 'FUNDRAISER', date: '', location: '', capacity: 10 }
 const EMPTY_TICKET = { userId: '', vip: false, mealType: '' }
 
@@ -17,63 +18,94 @@ export default function EventPage() {
   const [ticket, setTicket] = useState(EMPTY_TICKET)
   const [notes, setNotes] = useState([])
   const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
+  const [reminders, setReminders] = useState([])
+  const [reminderText, setReminderText] = useState('')
+
+  function showMessage(text, error = false) {
+    setMessage(text)
+    setIsError(error)
+  }
+  const fail = err => showMessage(err.message, true)
 
   function loadEvents() {
-    api.get('/events').then(setEvents).catch(e => setMessage(e.message))
+    api.get('/events').then(setEvents).catch(fail)
   }
 
   useEffect(() => {
     loadEvents()
-    api.get('/users').then(setUsers).catch(e => setMessage(e.message))
+    api.get('/users').then(setUsers).catch(fail)
   }, [])
 
   // after every change: show the new event data and refresh the list
   function done(event, text) {
     setSelected(event)
-    setMessage(text)
+    showMessage(text)
     loadEvents()
   }
 
   function createEvent(e) {
     e.preventDefault()
     api.post('/events', form)
-      .then(ev => { setForm(EMPTY_EVENT); done(ev, 'Event created.') })
-      .catch(err => setMessage(err.message))
+      .then(ev => { setForm(EMPTY_EVENT); setNotes([]); setReminders([]); done(ev, 'Event created.') })
+      .catch(fail)
   }
 
   function register(e) {
     e.preventDefault()
     api.post(`/events/${selected.id}/register`, ticket)
       .then(ev => { setTicket(EMPTY_TICKET); done(ev, 'Registration saved.') })
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function changeStatus(status) {
     api.put(`/events/${selected.id}/status`, { status })
       .then(ev => done(ev, 'Status changed. Attendees were notified.'))
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function cancel(userId) {
     api.del(`/events/${selected.id}/register/${userId}`)
       .then(ev => done(ev, 'Registration cancelled.'))
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function markAttended(userId) {
     api.put(`/events/${selected.id}/attend/${userId}`, {})
       .then(ev => done(ev, 'Attendance marked.'))
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function deleteEvent(id) {
     api.del(`/events/${id}`)
-      .then(() => { setSelected(null); setMessage('Event deleted.'); loadEvents() })
-      .catch(err => setMessage(err.message))
+      .then(() => { setSelected(null); showMessage('Event deleted.'); loadEvents() })
+      .catch(fail)
+  }
+
+  function openEvent(ev) {
+    setSelected(ev)
+    setNotes([])
+    setReminderText('')
+    loadReminders(ev.id)
+  }
+
+  function loadReminders(id) {
+    api.get(`/events/${id}/reminders`).then(setReminders).catch(fail)
+  }
+
+  function sendReminder(e) {
+    e.preventDefault()
+    api.post(`/events/${selected.id}/remind`, { message: reminderText })
+      .then(r => {
+        setReminderText('')
+        showMessage(`Reminder sent to ${r.recipients} attendee(s).`)
+        loadReminders(selected.id)
+      })
+      .catch(fail)
   }
 
   function showNotifications(userId) {
-    api.get(`/users/${userId}/notifications`).then(setNotes).catch(e => setMessage(e.message))
+    api.get(`/users/${userId}/notifications`).then(setNotes).catch(fail)
   }
 
   const set = key => e => setForm({ ...form, [key]: e.target.value })
@@ -91,7 +123,7 @@ export default function EventPage() {
       <p className="muted">Manage events, ticket registrations, attendees, and notifications.</p>
 
       {message && (
-        <p className="notice success" role="status">{message}</p>
+        <p className={`notice ${isError ? 'error' : 'success'}`} role={isError ? 'alert' : 'status'}>{message}</p>
       )}
 
       <form className="lookup-form" onSubmit={createEvent}>
@@ -158,7 +190,7 @@ export default function EventPage() {
                 <td>{ev.status}</td>
                 <td>
                   <div className="actions">
-                    <button onClick={() => { setSelected(ev); setNotes([]) }}>Open</button>
+                    <button onClick={() => openEvent(ev)}>Open</button>
                     <button className="danger" onClick={() => deleteEvent(ev.id)}>Delete</button>
                   </div>
                 </td>
@@ -177,17 +209,28 @@ export default function EventPage() {
         <section className="lookup-form">
           <h2>{selected.title} ({selected.status})</h2>
 
-          <h3>Change event status</h3>
-          <p className="muted">Changing the status notifies registered attendees.</p>
-          <div className="actions">
-            {STATUSES.map(s => (
-              <button key={s} onClick={() => changeStatus(s)}>{s}</button>
-            ))}
-          </div>
+          <h3>Change event status (State)</h3>
+          {selected.nextStatuses.length ? (
+            <>
+              <p className="muted">Only the moves allowed from {selected.status} are shown. Attendees are notified.</p>
+              <div className="actions">
+                {selected.nextStatuses.map(s => (
+                  <button key={s} className={s === 'CANCELLED' ? 'danger' : ''} onClick={() => changeStatus(s)}>
+                    {s === 'ONGOING' ? 'Start' : s === 'COMPLETED' ? 'Complete' : 'Cancel event'}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="muted">This event is {selected.status}. It is closed and cannot change any more.</p>
+          )}
 
           <h3>Register a user (Decorator)</h3>
+          {!selected.canRegister && (
+            <p className="muted">Registration is closed because the event is {selected.status}.</p>
+          )}
           <form onSubmit={register}>
-            <fieldset>
+            <fieldset disabled={!selected.canRegister}>
               <label>
                 User
                 <select value={ticket.userId} onChange={e => setTicket({ ...ticket, userId: e.target.value })} required>
@@ -286,6 +329,57 @@ export default function EventPage() {
                 {!selected.waitingList.length && (
                   <tr>
                     <td>No users on the waiting list.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Event reminders</h3>
+          {selected.canRemind ? (
+            <form onSubmit={sendReminder}>
+              <fieldset>
+                <label>
+                  Extra note (optional)
+                  <input
+                    placeholder="e.g. Please bring your ID"
+                    value={reminderText}
+                    onChange={e => setReminderText(e.target.value)}
+                  />
+                </label>
+                <div className="actions">
+                  <button className="primary" type="submit" disabled={!selected.registrations.length}>
+                    Send reminder to {selected.registrations.length} attendee(s)
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          ) : (
+            <p className="muted">Reminders can only be sent while the event is UPCOMING.</p>
+          )}
+          <div className="lookup-table">
+            <table>
+              <caption>Sent reminders</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Sent</th>
+                  <th scope="col">Days before</th>
+                  <th scope="col">Recipients</th>
+                  <th scope="col">Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reminders.map(r => (
+                  <tr key={r.id}>
+                    <td>{new Date(r.sendDate).toLocaleString()}</td>
+                    <td>{r.daysBefore}</td>
+                    <td>{r.recipients}</td>
+                    <td>{r.message || '-'}</td>
+                  </tr>
+                ))}
+                {!reminders.length && (
+                  <tr>
+                    <td colSpan={4}>No reminders sent yet.</td>
                   </tr>
                 )}
               </tbody>
