@@ -1,6 +1,7 @@
 package com.npo.user;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -132,6 +133,7 @@ public class UserController {
             n.put("status", doc.getString("status"));
             result.add(n);
         }
+        Collections.reverse(result);
         return result;
     }
 
