@@ -59,6 +59,8 @@ public class MoneyDonation extends Donation {
             status = "FAILED";
         }
         edit();
+        Document data = new Document("paymentMethod", paymentMethod.getClass().getSimpleName());
+        DatabaseConnection.getInstance().update("donations", id, data);
         return status.equals("COMPLETED");
     }
 
