@@ -42,6 +42,7 @@ A management system for a non-profit organization: donations, volunteers, events
 | Observer | `Event`, `Donation`, `VolunteerTask`, `Need` (subjects) → `User` (observer) | Interested users are notified when something changes |
 | Decorator | `BasicTicket` + `VIPDecorator`, `MealDecorator` | Event ticket extras are added by wrapping the basic ticket |
 | MVC | Model: `com.npo.*` classes · Controller: `*Controller` · View: React pages | Each module has its own controller and React page |
+Adapter | PaymentGatewayAdapter wraps ExternalPaymentGateway | The external gateway is used as an IPaymentMethod
 
 ## Client requirements
 Requirements collected from users, on top of the basic project description:
