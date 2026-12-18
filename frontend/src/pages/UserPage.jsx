@@ -382,13 +382,6 @@ export default function UserPage() {
         <section className="lookup-form">
           <h2>Notifications for {selected.name}</h2>
 
-          <p className="muted">
-            EMAIL adds a greeting and signature, SMS cuts the text to
-            160 characters, SOCIAL adds an [NPO] tag.
-            FAILED means the channel could not reach the user
-            (e.g. bad email or phone).
-          </p>
-
           {notes.length === 0 && (
             <p className="muted">No notifications yet.</p>
           )}
