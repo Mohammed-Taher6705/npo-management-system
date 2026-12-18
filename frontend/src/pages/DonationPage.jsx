@@ -39,10 +39,18 @@ const donorLabel = (d) =>
     ? d.donor.name || d.donor.id || ''
     : d.donor || d.donorId || ''
 
+// stored class name -> short label for the table
+const PAYMENT_LABELS = {
+  CashPayment: 'Cash',
+  CheckPayment: 'Check',
+  OnlinePayment: 'Online',
+  PaymentGatewayAdapter: 'Gateway',
+}
+
 const detailsOf = (d) =>
   isInKind(d)
     ? `${d.quantity} × ${d.itemName} (est. ${d.estimatedValue})`
-    : `${d.amount} ${d.currency ?? ''}${d.paymentMethod ? ` (${d.paymentMethod})` : ''}`
+    : `${d.amount} ${d.currency ?? ''}${d.paymentMethod ? ` · ${PAYMENT_LABELS[d.paymentMethod] || d.paymentMethod}` : ''}`
 
 const dateOf = (d) =>
   d.date ? String(d.date).slice(0, 10) : ''
@@ -407,6 +415,12 @@ export default function DonationPage() {
     }
   }
 
+  // show the donor's name instead of the id
+  const donorName = (d) => {
+    const donor = donors.find((u) => u.id === d.donorId)
+    return donor ? donor.name : donorLabel(d)
+  }
+
   const showDocument = async (load) => {
     try {
       const res = await load()
@@ -621,7 +635,7 @@ export default function DonationPage() {
             <dd>{isInKind(selected) ? 'In-kind' : 'Money'}</dd>
 
             <dt>Donor</dt>
-            <dd>{donorLabel(selected)}</dd>
+            <dd>{donorName(selected)}</dd>
 
             <dt>Details</dt>
             <dd>{detailsOf(selected)}</dd>
@@ -661,7 +675,7 @@ export default function DonationPage() {
       <h2>All donations</h2>
 
       <div className="lookup-table">
-        <table>
+        <table className="donations-table">
           <thead>
             <tr>
               <th scope="col">Date</th>
@@ -676,13 +690,13 @@ export default function DonationPage() {
           <tbody>
             {items.map((d) => (
               <tr key={d.id}>
-                <td>{dateOf(d)}</td>
+                <td className="nowrap">{dateOf(d)}</td>
 
-                <td>
+                <td className="nowrap">
                   {isInKind(d) ? 'In-kind' : 'Money'}
                 </td>
 
-                <td>{donorLabel(d)}</td>
+                <td>{donorName(d)}</td>
 
                 <td>{detailsOf(d)}</td>
 
@@ -729,7 +743,7 @@ export default function DonationPage() {
                     </button>
 
                     <button onClick={() => showDocument(() => api.tax(d.donorId))}>
-                      Tax document
+                      Tax doc
                     </button>
 
                     <button

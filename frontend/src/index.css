@@ -81,3 +81,10 @@ body {
   margin: 0;
 }
 @media(max-width: 600px) { .content { padding: 14px; } .nav { padding: 16px; gap: 12px; } .lookup-form, .lookup-table { padding: 12px; } }
+
+/* Donations table: keep short cells on one line, compact actions */
+.donations-table th, .donations-table td { overflow-wrap: normal; vertical-align: middle; }
+.donations-table .nowrap { white-space: nowrap; }
+.lookup-page .donations-table select { width: auto; min-width: 135px; padding: 6px 8px; }
+.donations-table .actions { flex-wrap: nowrap; gap: 6px; }
+.donations-table .actions button { padding: 6px 10px; white-space: nowrap; }
