@@ -25,14 +25,17 @@ import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
 import com.npo.payment.CashPayment;
 import com.npo.payment.CheckPayment;
+import com.npo.payment.ExternalPaymentGateway;
 import com.npo.payment.IPaymentMethod;
 import com.npo.payment.OnlinePayment;
+import com.npo.payment.PaymentGatewayAdapter;
 import com.npo.user.Donor;
 
 /**
  * Controller (MVC) for donations. View: React DonationPage (JSON over REST).
  * Factory Method: creatorFor() picks MoneyDonationCreator or InKindDonationCreator.
  * Strategy: paymentFor() builds the payment method and gives it to the MoneyDonation (context).
+ * Adapter: the "gateway" method wraps ExternalPaymentGateway in PaymentGatewayAdapter.
  */
 @RestController
 @RequestMapping("/api/donations")
@@ -62,7 +65,7 @@ public class DonationController {
     }
 
     // POST /api/donations
-    // body (money):   { type: "money", donorId, amount, currency, paymentMethod, receivedBy | checkNo+bankName | cardHolder }
+    // body (money):   { type: "money", donorId, amount, currency, paymentMethod, receivedBy | checkNo+bankName | cardHolder | accountEmail }
     // body (in-kind): { type: "in-kind", donorId, itemName, quantity, estimatedValue }
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -83,7 +86,7 @@ public class DonationController {
         return toResponse(findDocument(donation.getId()));
     }
 
-    // POST /api/donations/{id}/pay   body: { paymentMethod, receivedBy | checkNo+bankName | cardHolder }
+    // POST /api/donations/{id}/pay   body: { paymentMethod, receivedBy | checkNo+bankName | cardHolder | accountEmail }
     @PostMapping("/{id}/pay")
     public Map<String, Object> pay(@PathVariable String id, @RequestBody Map<String, Object> data) {
         Donation donation = loadDonation(id);
@@ -152,6 +155,8 @@ public class DonationController {
             case "cash":   return new CashPayment(text(data, "receivedBy"));
             case "check":  return new CheckPayment(text(data, "checkNo"), text(data, "bankName"));
             case "online": return new OnlinePayment(text(data, "cardHolder"));
+            case "gateway":                                          // Adapter
+                return new PaymentGatewayAdapter(new ExternalPaymentGateway(), text(data, "accountEmail"));
             default: throw badRequest("Unknown payment method: " + method);
         }
     }

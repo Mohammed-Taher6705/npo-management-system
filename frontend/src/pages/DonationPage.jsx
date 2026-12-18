@@ -45,6 +45,7 @@ const dateOf = (d) =>
   d.date ? String(d.date).slice(0, 10) : ''
 
 // Payment method choices (Strategy pattern on the server).
+// 'gateway' uses the external gateway through PaymentGatewayAdapter (Adapter pattern).
 // '' means pay later.
 const EMPTY_PAYMENT = {
   paymentMethod: '',
@@ -52,6 +53,7 @@ const EMPTY_PAYMENT = {
   checkNo: '',
   bankName: '',
   cardHolder: '',
+  accountEmail: '',
 }
 
 // Returns { data } with the fields the chosen method needs, or { error }.
@@ -94,6 +96,16 @@ function paymentPayload(p) {
           }
         : { error: 'Enter the card holder name.' }
 
+    case 'gateway':
+      return p.accountEmail.includes('@')
+        ? {
+            data: {
+              paymentMethod: 'gateway',
+              accountEmail: p.accountEmail.trim(),
+            },
+          }
+        : { error: 'Enter a valid gateway account email.' }
+
     default:
       return { data: {} } // Pay later
   }
@@ -116,6 +128,7 @@ function PaymentFields({ value, onChange, admins }) {
           <option value="cash">Cash</option>
           <option value="check">Check</option>
           <option value="online">Online (card)</option>
+          <option value="gateway">Payment gateway</option>
         </select>
       </label>
 
@@ -172,6 +185,18 @@ function PaymentFields({ value, onChange, admins }) {
           <input
             value={value.cardHolder}
             onChange={set('cardHolder')}
+            required
+          />
+        </label>
+      )}
+
+      {value.paymentMethod === 'gateway' && (
+        <label>
+          Gateway account email
+          <input
+            type="email"
+            value={value.accountEmail}
+            onChange={set('accountEmail')}
             required
           />
         </label>
