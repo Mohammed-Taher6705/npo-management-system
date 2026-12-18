@@ -25,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
+import com.npo.document.DocumentGenerator;
+import com.npo.document.VolunteerCertificate;
 import com.npo.user.Volunteer;
 
 /**
@@ -138,6 +140,15 @@ public class VolunteerController {
             result.add(hoursResponse(log));
         }
         return result;
+    }
+
+    // GET /api/tasks/certificate/{volunteerId}   (Template Method)
+    @GetMapping("/certificate/{volunteerId}")
+    public Map<String, Object> certificate(@PathVariable String volunteerId) {
+        DocumentGenerator doc = new VolunteerCertificate(loadVolunteer(volunteerId));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("document", doc.generate());
+        return out;
     }
 
     // DELETE /api/tasks/hours/log/{logId}   (removes a wrong entry and its hours)

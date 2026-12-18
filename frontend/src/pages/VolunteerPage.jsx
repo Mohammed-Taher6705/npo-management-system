@@ -22,6 +22,7 @@ export default function VolunteerPage() {
   const [offDates, setOffDates] = useState([])
   const [offDate, setOffDate] = useState('')
   const [message, setMessage] = useState('')
+  const [certificate, setCertificate] = useState('')   // Template Method document
 
   function loadTasks() {
     api.get('/tasks').then(setTasks).catch(e => setMessage(e.message))
@@ -96,6 +97,7 @@ export default function VolunteerPage() {
   // ----- one volunteer: hours history + unavailable dates -----
   function loadVolunteer(id) {
     setVolunteer(id)
+    setCertificate('')
     if (!id) {
       setLogs([])
       setOffDates([])
@@ -103,6 +105,13 @@ export default function VolunteerPage() {
     }
     api.get(`/tasks/hours/${id}`).then(setLogs).catch(e => setMessage(e.message))
     api.get(`/tasks/unavailable/${id}`).then(setOffDates).catch(e => setMessage(e.message))
+  }
+
+  // Template Method on the server: VolunteerCertificate.generate()
+  function showCertificate() {
+    api.get(`/tasks/certificate/${volunteer}`)
+      .then(res => setCertificate(res.document))
+      .catch(err => setMessage(err.message))
   }
 
   function deleteLog(logId) {
@@ -322,6 +331,17 @@ export default function VolunteerPage() {
 
       {volunteer && (
         <section className="lookup-form">
+          <div className="actions">
+            <button onClick={showCertificate}>Certificate</button>
+          </div>
+
+          {certificate && (
+            <>
+              <pre>{certificate}</pre>
+              <button onClick={() => setCertificate('')}>Close certificate</button>
+            </>
+          )}
+
           <h3>Hours history (total: {total})</h3>
 
           <div className="lookup-table">

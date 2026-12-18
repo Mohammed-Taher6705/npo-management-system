@@ -42,7 +42,14 @@ A management system for a non-profit organization: donations, volunteers, events
 | Observer | `Event`, `Donation`, `VolunteerTask`, `Need` (subjects) → `User` (observer) | Interested users are notified when something changes |
 | Decorator | `BasicTicket` + `VIPDecorator`, `MealDecorator` | Event ticket extras are added by wrapping the basic ticket |
 | MVC | Model: `com.npo.*` classes · Controller: `*Controller` · View: React pages | Each module has its own controller and React page |
-Adapter | PaymentGatewayAdapter wraps ExternalPaymentGateway | The external gateway is used as an IPaymentMethod
+
+## Design patterns (Phase 2)
+| Pattern | Where | What it does |
+|---|---|---|
+| State | `Event` + `EventState` → `UpcomingState`, `OngoingState`, `CompletedState`, `CancelledState` | What an event allows (register, remind, cancel) depends on its current state |
+| Iterator | `IIterator`, `IAggregate`, `CollectionIterator` + `RegistrationCollection`, `WaitingListCollection` | Walk through registrations and the waiting list without exposing the list |
+| Adapter | `PaymentGatewayAdapter` wraps `ExternalPaymentGateway` | The external gateway (amounts in cents, its own method names) is used as a normal `IPaymentMethod` |
+| Template Method | `DocumentGenerator.generate()` → `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` | Every document is built in the same steps (header, body, footer); each subclass fills in its own title and body, and may override the footer |
 
 ## Client requirements
 Requirements collected from users, on top of the basic project description:
@@ -51,7 +58,7 @@ Requirements collected from users, on top of the basic project description:
 2. **Volunteer unavailable dates:** volunteers can mark dates they are not available. They cannot be assigned to a task on those dates.
 3. **Urgent-need alert:** when a beneficiary need is added (or raised) with HIGH priority, every admin is alerted immediately.
 4. **Ticket options:** attendees can add VIP access (+200) and/or a meal (+50, Standard or Vegetarian) to the basic ticket (100).
-5. **Payment methods:** money donations can be paid by cash, check or online card.
+5. **Payment methods:** money donations can be paid by cash, check, online card or an external payment gateway.
 6. **Preferred communication channel:** each user chooses Email, SMS or Social media for their notifications, and can change it at any time.
 7. **Attendance tracking:** admins can mark which registered attendees actually attended an event.
 
@@ -71,10 +78,11 @@ Requirements collected from users, on top of the basic project description:
 | `event` | A | `Event`, `Registration`, `EventController` |
 | `ticket` | A | `ITicket`, `BasicTicket`, `TicketDecorator`, `VIPDecorator`, `MealDecorator` |
 | `donation` | B | `Donation`, `MoneyDonation`, `InKindDonation`, Creators, `DonationController` |
-| `payment` | B | `IPaymentMethod`, Cash/Check/Online payments |
+| `payment` | B | `IPaymentMethod`, Cash/Check/Online payments, `PaymentGatewayAdapter`, `ExternalPaymentGateway` |
 | `volunteer` | B | `VolunteerTask`, `HoursLog`, `VolunteerController` |
 | `beneficiary` | B | `Need`, `BeneficiaryController` |
 | `lookup` | B | `LookupTable`, `ItemCategory`, `Skill`, `NeedCategory`, `LookupController` |
+| `document` | B | `DocumentGenerator`, `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` |
 
 ## Frontend pages
 | Route | Page | Shows |
@@ -82,8 +90,8 @@ Requirements collected from users, on top of the basic project description:
 | `/` , `/lookups` | Lookups | CRUD for the 3 lookup tables |
 | `/users` | Users | Register users, change channel (Strategy), view notifications (Observer) |
 | `/events` | Events | Events, tickets (Decorator), waiting list, attendance, status changes (Observer) |
-| `/donations` | Donations | Money / in-kind donations (Factory Method), payments (Strategy) |
-| `/volunteers` | Volunteers | Tasks, assignment, hours, unavailable dates |
+| `/donations` | Donations | Money / in-kind donations (Factory Method), payments (Strategy, Adapter), receipts and tax documents (Template Method) |
+| `/volunteers` | Volunteers | Tasks, assignment, hours, unavailable dates, volunteer certificate (Template Method) |
 | `/beneficiaries` | Beneficiaries | Beneficiaries, needs, urgent alerts to admins |
 | `/health` | Health | Backend and MongoDB status |
 

@@ -25,6 +25,9 @@ const api = {
   remove: (id) => request(`/donations/${id}`, {
     method: 'DELETE',
   }),
+  // Template Method on the server: every document is generate() = header + body + footer
+  receipt: (id) => request(`/donations/${id}/receipt`),
+  tax: (donorId) => request(`/donations/tax/${donorId}`),
 }
 
 // ---- Helpers ----
@@ -225,6 +228,7 @@ export default function DonationPage() {
   const [form, setForm] = useState(null)
   const [selected, setSelected] = useState(null)
   const [payForm, setPayForm] = useState(null)
+  const [doc, setDoc] = useState(null)   // generated document text
 
   const [message, setMessage] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -400,6 +404,15 @@ export default function DonationPage() {
       setSelected(await api.get(d.id))
     } catch (err) {
       showError(`Could not load donation: ${err.message}`)
+    }
+  }
+
+  const showDocument = async (load) => {
+    try {
+      const res = await load()
+      setDoc(res.document)
+    } catch (err) {
+      showError(`Could not generate document: ${err.message}`)
     }
   }
 
@@ -636,6 +649,14 @@ export default function DonationPage() {
         </section>
       )}
 
+      {doc && (
+        <section className="lookup-form">
+          <h2>Document</h2>
+          <pre>{doc}</pre>
+          <button onClick={() => setDoc(null)}>Close</button>
+        </section>
+      )}
+
       {/* All Donations */}
       <h2>All donations</h2>
 
@@ -701,6 +722,14 @@ export default function DonationPage() {
 
                     <button onClick={() => showDonationSummary(d)}>
                       View
+                    </button>
+
+                    <button onClick={() => showDocument(() => api.receipt(d.id))}>
+                      Receipt
+                    </button>
+
+                    <button onClick={() => showDocument(() => api.tax(d.donorId))}>
+                      Tax document
                     </button>
 
                     <button

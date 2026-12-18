@@ -23,6 +23,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
+import com.npo.document.DocumentGenerator;
+import com.npo.document.DonationReceipt;
+import com.npo.document.TaxDocument;
 import com.npo.payment.CashPayment;
 import com.npo.payment.CheckPayment;
 import com.npo.payment.ExternalPaymentGateway;
@@ -36,6 +39,7 @@ import com.npo.user.Donor;
  * Factory Method: creatorFor() picks MoneyDonationCreator or InKindDonationCreator.
  * Strategy: paymentFor() builds the payment method and gives it to the MoneyDonation (context).
  * Adapter: the "gateway" method wraps ExternalPaymentGateway in PaymentGatewayAdapter.
+ * Template Method: receipt() and taxDocument() build documents through DocumentGenerator.generate().
  */
 @RestController
 @RequestMapping("/api/donations")
@@ -101,6 +105,20 @@ public class DonationController {
         money.setPaymentMethod(payment);
         money.processPayment();
         return toResponse(findDocument(id));
+    }
+
+    // GET /api/donations/{id}/receipt   (Template Method)
+    @GetMapping("/{id}/receipt")
+    public Map<String, Object> receipt(@PathVariable String id) {
+        DocumentGenerator doc = new DonationReceipt(loadDonation(id));
+        return documentResponse(doc);
+    }
+
+    // GET /api/donations/tax/{donorId}   (Template Method)
+    @GetMapping("/tax/{donorId}")
+    public Map<String, Object> taxDocument(@PathVariable String donorId) {
+        DocumentGenerator doc = new TaxDocument(loadDonor(donorId));
+        return documentResponse(doc);
     }
 
     // PUT /api/donations/{id}   body: { status }   (only the status can change)
@@ -193,6 +211,13 @@ public class DonationController {
         Donation donation = emptyDonation(doc.getString("type")).read(id);
         if (donation == null) throw notFound("Donation not found");
         return donation;
+    }
+
+    /** Template Method: the controller only calls generate(); the subclass fills in the steps. */
+    private static Map<String, Object> documentResponse(DocumentGenerator doc) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("document", doc.generate());
+        return out;
     }
 
     // ===================================================================
