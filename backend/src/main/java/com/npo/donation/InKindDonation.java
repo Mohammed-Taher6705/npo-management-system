@@ -1,7 +1,10 @@
 package com.npo.donation;
 
+import java.util.List;
+
 import org.bson.Document;
 
+import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
 import com.npo.user.Donor;
 
@@ -16,6 +19,7 @@ public class InKindDonation extends Donation {
 
     public InKindDonation(Donor donor, String itemName, int quantity, double estimatedValue) {
         super(donor, "IN_KIND");
+        this.status = "RECEIVED";             // items are handed over when they are recorded
         this.itemName = itemName;
         this.quantity = quantity;
         this.estimatedValue = estimatedValue;
@@ -26,17 +30,43 @@ public class InKindDonation extends Donation {
         return estimatedValue;
     }
 
-   @Override
-public void create() {
-    super.create();
-    Document data = new Document("itemName", itemName)
-            .append("quantity", quantity)
-            .append("estimatedValue", estimatedValue);
-    DatabaseConnection.getInstance().update("donations", id, data);
+    @Override
+    public void create() {
+        super.create();
+        Document data = new Document("itemName", itemName)
+                .append("quantity", quantity)
+                .append("estimatedValue", estimatedValue);
+        DatabaseConnection.getInstance().update("donations", id, data);
 
-    donor.addToTotal(estimatedValue);     // items count as soon as they are received
-    announceReceived();
-}
+        refreshDonorTotal();                  // items count as soon as they are received
+        announceReceived();
+    }
+
+    @Override
+    protected List<String> manualStatuses() {
+        return List.of("PENDING", "RECEIVED", "CANCELLED");
+    }
+
+    @Override
+    public void changeStatus(String newStatus) {
+        if (!"RECEIVED".equals(newStatus)) {
+            requireNotDistributed();
+        }
+        super.changeStatus(newStatus);
+    }
+
+    @Override
+    public void delete() {
+        requireNotDistributed();
+        super.delete();
+    }
+
+    // items already given to beneficiaries must keep their donation record
+    private void requireNotDistributed() {
+        if (!DatabaseConnection.getInstance().select("distributions", Filters.eq("donationId", id)).isEmpty()) {
+            throw new IllegalStateException("Items of this donation were already distributed to beneficiaries");
+        }
+    }
 
     @Override
     public InKindDonation read(String id) {

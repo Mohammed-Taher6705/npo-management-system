@@ -4,7 +4,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { request } from '../api'
 
-const STATUSES = ['PENDING', 'COMPLETED', 'FAILED', 'RECEIVED', 'CANCELLED']
+// Statuses that can be set by hand (same rules as manualStatuses() on the server).
+// Money becomes COMPLETED only through "Take payment".
+const MONEY_STATUSES = ['PENDING', 'FAILED', 'CANCELLED']
+const IN_KIND_STATUSES = ['PENDING', 'RECEIVED', 'CANCELLED']
 
 const api = {
   list: () => request('/donations'),
@@ -342,9 +345,14 @@ export default function DonationPage() {
     }
 
     try {
-      await api.create(data)
+      const saved = await api.create(data)
 
-      showMessage('Donation recorded.')
+      if (saved.status === 'FAILED') {
+        showError('Donation recorded, but the payment was declined.')
+      } else {
+        showMessage('Donation recorded.')
+      }
+
       setForm(null)
       refresh()
     } catch (err) {
@@ -363,9 +371,14 @@ export default function DonationPage() {
     }
 
     try {
-      await api.pay(payForm.id, pay.data)
+      const paid = await api.pay(payForm.id, pay.data)
 
-      showMessage('Payment received.')
+      if (paid.status !== 'COMPLETED') {
+        showError('The payment was declined.')
+      } else {
+        showMessage('Payment received.')
+      }
+
       setPayForm(null)
       refresh()
     } catch (err) {
@@ -430,10 +443,10 @@ export default function DonationPage() {
     }
   }
 
-  // Overview: money totals per currency.
+  // Overview: money actually paid, per currency.
   const totals = {}
 
-  items.filter((d) => !isInKind(d)).forEach((d) => {
+  items.filter((d) => !isInKind(d) && d.status === 'COMPLETED').forEach((d) => {
     totals[d.currency] =
       (totals[d.currency] || 0) + Number(d.amount || 0)
   })
@@ -708,7 +721,7 @@ export default function DonationPage() {
                     }
                     aria-label="Donation status"
                   >
-                    {[...new Set([d.status, ...STATUSES])]
+                    {[...new Set([d.status, ...(isInKind(d) ? IN_KIND_STATUSES : MONEY_STATUSES)])]
                       .filter(Boolean)
                       .map((status) => (
                         <option key={status}>
@@ -720,7 +733,7 @@ export default function DonationPage() {
 
                 <td>
                   <div className="actions">
-                    {!isInKind(d) && d.status === 'PENDING' && (
+                    {!isInKind(d) && ['PENDING', 'FAILED'].includes(d.status) && (
                       <button
                         onClick={() =>
                           setPayForm({

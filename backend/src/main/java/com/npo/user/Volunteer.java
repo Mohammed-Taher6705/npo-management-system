@@ -105,8 +105,9 @@ public class Volunteer extends User {
         List<String> skillIds = doc.getList("skillIds", String.class);
         for (String skillId : skillIds) {
             Skill s = new Skill();
-            s.read(skillId);
-            skills.add(s);
+            if (skillId != null && s.read(skillId) != null) {   // skip skills deleted from the lookup table
+                skills.add(s);
+            }
         }
         return this;
     }

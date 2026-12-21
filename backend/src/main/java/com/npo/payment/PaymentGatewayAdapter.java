@@ -35,7 +35,7 @@ public class PaymentGatewayAdapter implements IPaymentMethod {
 
     // our system uses double amounts, the gateway uses cents
     private long toCents(double amount) {
-        return (long) (amount * 100);
+        return Math.round(amount * 100);     // a cast would cut 19.99 down to 1998 cents
     }
 
     public String getAccountEmail() { return accountEmail; }

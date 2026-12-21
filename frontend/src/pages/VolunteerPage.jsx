@@ -21,6 +21,10 @@ export default function VolunteerPage() {
   const [logs, setLogs] = useState([])
   const [offDates, setOffDates] = useState([])
   const [offDate, setOffDate] = useState('')
+  const [allSkills, setAllSkills] = useState([])          // Skill lookup table
+  const [skills, setSkills] = useState([])                // skills of the volunteer in "Volunteer details"
+  const [skillId, setSkillId] = useState('')
+  const [assignSkills, setAssignSkills] = useState([])    // skills of the volunteer about to be assigned
   const [message, setMessage] = useState('')
   const [certificate, setCertificate] = useState('')   // Template Method document
 
@@ -33,6 +37,7 @@ export default function VolunteerPage() {
     api.get('/users')
       .then(users => setVolunteers(users.filter(u => u.role === 'VOLUNTEER')))
       .catch(e => setMessage(e.message))
+    api.get('/lookups/skills').then(setAllSkills).catch(e => setMessage(e.message))
   }, [])
 
   function openTask(t) {
@@ -68,10 +73,19 @@ export default function VolunteerPage() {
       .catch(err => setMessage(err.message))
   }
 
+  // show the volunteer's skills before assigning, so the right person is chosen
+  function chooseVolunteer(id) {
+    setAssignId(id)
+    setAssignSkills([])
+    if (id) {
+      api.get(`/tasks/skills/${id}`).then(setAssignSkills).catch(e => setMessage(e.message))
+    }
+  }
+
   function assign(e) {
     e.preventDefault()
     api.post(`/tasks/${selected.id}/assign`, { volunteerId: assignId })
-      .then(t => { setAssignId(''); done(t, 'Volunteer assigned and notified.') })
+      .then(t => { chooseVolunteer(''); done(t, 'Volunteer assigned and notified.') })
       .catch(err => setMessage(err.message))
   }
 
@@ -101,10 +115,25 @@ export default function VolunteerPage() {
     if (!id) {
       setLogs([])
       setOffDates([])
+      setSkills([])
       return
     }
     api.get(`/tasks/hours/${id}`).then(setLogs).catch(e => setMessage(e.message))
     api.get(`/tasks/unavailable/${id}`).then(setOffDates).catch(e => setMessage(e.message))
+    api.get(`/tasks/skills/${id}`).then(setSkills).catch(e => setMessage(e.message))
+  }
+
+  function addSkill(e) {
+    e.preventDefault()
+    api.post(`/tasks/skills/${volunteer}`, { skillId })
+      .then(list => { setSkills(list); setSkillId(''); setMessage('Skill added.') })
+      .catch(err => setMessage(err.message))
+  }
+
+  function removeSkill(id) {
+    api.del(`/tasks/skills/${volunteer}/${id}`)
+      .then(list => { setSkills(list); setMessage('Skill removed.') })
+      .catch(err => setMessage(err.message))
   }
 
   // Template Method on the server: VolunteerCertificate.generate()
@@ -242,13 +271,19 @@ export default function VolunteerPage() {
             <fieldset>
               <label>
                 Volunteer
-                <select value={assignId} onChange={e => setAssignId(e.target.value)} required>
+                <select value={assignId} onChange={e => chooseVolunteer(e.target.value)} required>
                   <option value="">Choose volunteer</option>
                   {volunteers.map(v => (
                     <option key={v.id} value={v.id}>{v.name} ({v.availability})</option>
                   ))}
                 </select>
               </label>
+
+              {assignId && (
+                <p className="muted">
+                  Skills: {assignSkills.map(s => `${s.name} (${s.level})`).join(', ') || 'none recorded'}
+                </p>
+              )}
 
               <div className="actions">
                 <button className="primary" type="submit">Assign</button>
@@ -369,6 +404,54 @@ export default function VolunteerPage() {
                 {!logs.length && (
                   <tr>
                     <td colSpan={4}>No hours recorded yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Skills</h3>
+          <form onSubmit={addSkill}>
+            <fieldset>
+              <label>
+                Skill
+                <select value={skillId} onChange={e => setSkillId(e.target.value)} required>
+                  <option value="">Choose skill</option>
+                  {allSkills.filter(a => !skills.some(s => s.id === a.id)).map(a => (
+                    <option key={a.id} value={a.id}>{a.name} ({a.level})</option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="actions">
+                <button className="primary" type="submit">Add skill</button>
+              </div>
+            </fieldset>
+          </form>
+
+          <div className="lookup-table">
+            <table>
+              <caption>Skills</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Skill</th>
+                  <th scope="col">Level</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {skills.map(s => (
+                  <tr key={s.id}>
+                    <td>{s.name}</td>
+                    <td>{s.level}</td>
+                    <td>
+                      <button className="danger" onClick={() => removeSkill(s.id)}>Remove</button>
+                    </td>
+                  </tr>
+                ))}
+                {!skills.length && (
+                  <tr>
+                    <td colSpan={3}>No skills recorded.</td>
                   </tr>
                 )}
               </tbody>

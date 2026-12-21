@@ -50,6 +50,7 @@ A management system for a non-profit organization: donations, volunteers, events
 | Iterator | `IIterator`, `IAggregate`, `CollectionIterator` + `RegistrationCollection`, `WaitingListCollection` | Walk through registrations and the waiting list without exposing the list |
 | Adapter | `PaymentGatewayAdapter` wraps `ExternalPaymentGateway` | The external gateway (amounts in cents, its own method names) is used as a normal `IPaymentMethod` |
 | Template Method | `DocumentGenerator.generate()` → `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` | Every document is built in the same steps (header, body, footer); each subclass fills in its own title and body, and may override the footer |
+| Façade | `NpoFacade` (`makeDonation`, `getDashboardStats`, `getImpactReport`) | One simple entry point over the donation, payment, receipt and statistics classes; the controllers and the admin dashboard call it instead of each subsystem |
 
 ## Client requirements
 Requirements collected from users, on top of the basic project description:
@@ -83,6 +84,8 @@ Requirements collected from users, on top of the basic project description:
 | `beneficiary` | B | `Need`, `BeneficiaryController` |
 | `lookup` | B | `LookupTable`, `ItemCategory`, `Skill`, `NeedCategory`, `LookupController` |
 | `document` | B | `DocumentGenerator`, `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` |
+| `facade` | Phase 2 | `NpoFacade`, `FacadeController` |
+| `distribution` | Phase 2 | `Distribution`, `DistributionService`, `DistributionController` |
 
 ## Frontend pages
 | Route | Page | Shows |
@@ -102,5 +105,5 @@ Requirements collected from users, on top of the basic project description:
 
 ## MongoDB collections
 `users` (field `role`), `donations` (field `type`), `events` (registrations and waiting list embedded),
-`volunteerTasks`, `hoursLogs`, `needs`, `notifications`,
+`volunteerTasks`, `hoursLogs`, `needs`, `notifications`, `distributions`,
 `skills`, `item_categories`, `need_categories` (lookup tables).

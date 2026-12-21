@@ -72,6 +72,37 @@ public abstract class Donation implements ISubject {
 
     public void delete() {
         DatabaseConnection.getInstance().delete("donations", id);
+        refreshDonorTotal();
+    }
+
+    // ----- status rules -----
+
+    /** True when the money was paid or the items arrived: only then it counts for the donor. */
+    public boolean isCounted() {
+        return "COMPLETED".equals(status) || "RECEIVED".equals(status);
+    }
+
+    /** The statuses an admin may set by hand; each donation type has its own. */
+    protected abstract List<String> manualStatuses();
+
+    /** Changes the status by hand and keeps the donor's total correct. */
+    public void changeStatus(String newStatus) {
+        if (newStatus.equals(status)) {
+            return;
+        }
+        if (!manualStatuses().contains(newStatus)) {
+            throw new IllegalStateException("A " + type + " donation cannot be set to " + newStatus
+                    + " by hand (allowed: " + String.join(", ", manualStatuses()) + ")");
+        }
+        status = newStatus;
+        edit();
+        refreshDonorTotal();
+    }
+
+    protected void refreshDonorTotal() {
+        if (donor.getId() != null) {          // the donor's account may have been deleted
+            donor.refreshTotal();
+        }
     }
 
     // ----- Observer pattern (ISubject) -----

@@ -44,6 +44,11 @@ public class Registration {
                 .append("attended", attended);
     }
 
+    /** False when the attendee's account was deleted after registering. */
+    public boolean hasAttendee() {
+        return attendee.getId() != null;
+    }
+
     public void load(Document doc) {
         regDate = doc.getDate("regDate");
         attended = doc.getBoolean("attended");
@@ -59,7 +64,10 @@ public class Registration {
         } else {
             attendee = new Admin();
         }
-        attendee.read(doc.getString("userId"));
+        String userId = doc.getString("userId");
+        if (userId != null) {
+            attendee.read(userId);            // stays without an id if the account was deleted
+        }
 
         // the final ticket (already decorated when bought) is kept as its price + description
         ticket = new BasicTicket(doc.getDouble("ticketPrice"), doc.getString("ticketDescription"));

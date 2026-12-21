@@ -18,8 +18,9 @@ public class DonationReceipt extends DocumentGenerator {
 
     @Override
     protected String createBody() {
+        String donorName = donation.getDonor().getName();
         return "Receipt no: " + donation.getId() + "\n"
-                + "Donor: " + donation.getDonor().getName() + "\n"
+                + "Donor: " + (donorName == null ? "(deleted account)" : donorName) + "\n"
                 + "Type: " + donation.getType() + "\n"
                 + "Value: " + donation.getAmount() + "\n"
                 + "Date: " + formatDate(donation.getDate()) + "\n"

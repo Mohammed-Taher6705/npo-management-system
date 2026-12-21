@@ -39,6 +39,20 @@ class PaymentAdapterTest {
     }
 
     @Test
+    void amountIsConvertedToExactCents() {
+        long[] sent = new long[1];
+        ExternalPaymentGateway gateway = new ExternalPaymentGateway() {
+            @Override
+            public String makeTransaction(String accountEmail, long amountInCents) {
+                sent[0] = amountInCents;
+                return "GW-TEST";
+            }
+        };
+        new PaymentGatewayAdapter(gateway, "donor@mail.com").pay(19.99);   // 19.99 * 100 = 1998.999...
+        assertEquals(1999, sent[0]);
+    }
+
+    @Test
     void refundOnlyAfterPayment() {
         IPaymentMethod payment = gateway("donor@mail.com");
         assertFalse(payment.refund(100));      // nothing paid yet

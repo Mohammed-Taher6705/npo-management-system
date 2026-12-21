@@ -56,7 +56,7 @@ public class EventController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> createEvent(@RequestBody Map<String, Object> data) {
         Event e = new Event(text(data, "title"), text(data, "eventType"), date(data, "date"),
-                text(data, "location"), number(data, "capacity"));
+                text(data, "location"), capacity(data));
         e.create();
         return toResponse(e);
     }
@@ -84,7 +84,7 @@ public class EventController {
         e.setTitle(text(data, "title"));
         e.setDate(date(data, "date"));
         e.setLocation(text(data, "location"));
-        e.setCapacity(number(data, "capacity"));
+        e.setCapacity(capacity(data));
         e.edit();
         return toResponse(e);
     }
@@ -281,8 +281,12 @@ public class EventController {
         return v.toString().trim();
     }
 
-    private static int number(Map<String, Object> data, String key) {
-        return Integer.parseInt(text(data, key));
+    private static int capacity(Map<String, Object> data) {
+        int capacity = Integer.parseInt(text(data, "capacity"));
+        if (capacity < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Capacity must be at least 1");
+        }
+        return capacity;
     }
 
     /** "2026-12-01" -> Date */

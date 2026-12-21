@@ -1,5 +1,7 @@
 package com.npo.donation;
 
+import java.util.List;
+
 import org.bson.Document;
 
 import com.npo.common.DatabaseConnection;
@@ -51,17 +53,30 @@ public class MoneyDonation extends Donation {
 
     // uses the chosen payment strategy, then saves the result
     public boolean processPayment() {
-        if (paymentMethod.pay(amount)) {
-            status = "COMPLETED";
-            donor.addToTotal(amount);          // count it only when the money is actually paid
-            announceReceived();
-        } else {
-            status = "FAILED";
+        if (!"PENDING".equals(status) && !"FAILED".equals(status)) {
+            throw new IllegalStateException("This donation is " + status + " and cannot be paid");
         }
+        if (donor.getId() == null) {
+            throw new IllegalStateException("The donor's account no longer exists");
+        }
+
+        boolean paid = paymentMethod.pay(amount);
+        status = paid ? "COMPLETED" : "FAILED";
         edit();
         Document data = new Document("paymentMethod", paymentMethod.getClass().getSimpleName());
         DatabaseConnection.getInstance().update("donations", id, data);
-        return status.equals("COMPLETED");
+
+        if (paid) {
+            refreshDonorTotal();               // count it only when the money is actually paid
+            announceReceived();
+        }
+        return paid;
+    }
+
+    // COMPLETED is missing on purpose: only processPayment() may set it
+    @Override
+    protected List<String> manualStatuses() {
+        return List.of("PENDING", "FAILED", "CANCELLED");
     }
 
     public String getCurrency() { return currency; }

@@ -53,7 +53,9 @@ public class HoursLog {
     }
 
     public void delete() {
-        volunteer.addHours(-hours);      // take the hours back off the total
+        if (volunteer.getId() != null) {
+            volunteer.addHours(-hours);  // take the hours back off the total
+        }
         DatabaseConnection.getInstance().delete("hoursLogs", id);
     }
 

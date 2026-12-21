@@ -103,21 +103,21 @@ public class DistributionController {
         return Map.of("error", e.getMessage());
     }
 
-   @ExceptionHandler(IllegalStateException.class)
-public ResponseEntity<Map<String, String>> invalidState(
-        IllegalStateException e) {
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> invalidState(
+            IllegalStateException e) {
 
-    if (e.getCause() != null) {
+        if (e.getCause() != null) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of(
+                            "error",
+                            "Distribution requires verification"
+                    ));
+        }
+
         return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Map.of(
-                        "error",
-                        "Distribution requires verification"
-                ));
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of("error", e.getMessage()));
     }
-
-    return ResponseEntity
-            .status(HttpStatus.CONFLICT)
-            .body(Map.of("error", e.getMessage()));
-}
 }

@@ -27,6 +27,7 @@ import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
 import com.npo.document.DocumentGenerator;
 import com.npo.document.VolunteerCertificate;
+import com.npo.lookup.Skill;
 import com.npo.user.Volunteer;
 
 /**
@@ -245,6 +246,59 @@ public class VolunteerController {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public String badInput(RuntimeException e) {
         return "Invalid input: " + e.getMessage();
+    }
+
+    /** A date an assigned volunteer cannot make becomes a clean 409. */
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public String notAllowed(IllegalStateException e) {
+        return e.getMessage();
+    }
+
+    // GET /api/tasks/skills/{volunteerId}   (skills come from the Skill lookup table)
+    @GetMapping("/skills/{volunteerId}")
+    public List<Map<String, Object>> listSkills(@PathVariable String volunteerId) {
+        return skillsOf(loadVolunteer(volunteerId));
+    }
+
+    // POST /api/tasks/skills/{volunteerId}   body: { skillId }
+    @PostMapping("/skills/{volunteerId}")
+    public List<Map<String, Object>> addSkill(@PathVariable String volunteerId, @RequestBody Map<String, Object> data) {
+        Volunteer v = loadVolunteer(volunteerId);
+        Skill skill = new Skill();
+        if (skill.read(text(data, "skillId")) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Skill not found");
+        }
+        for (Skill s : v.getSkills()) {
+            if (s.getId().equals(skill.getId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Volunteer already has this skill");
+            }
+        }
+        v.addSkill(skill);
+        return skillsOf(v);
+    }
+
+    // DELETE /api/tasks/skills/{volunteerId}/{skillId}
+    @DeleteMapping("/skills/{volunteerId}/{skillId}")
+    public List<Map<String, Object>> removeSkill(@PathVariable String volunteerId, @PathVariable String skillId) {
+        Volunteer v = loadVolunteer(volunteerId);
+        Skill skill = new Skill();
+        if (skill.read(skillId) != null) {
+            v.removeSkill(skill);
+        }
+        return skillsOf(v);
+    }
+
+    private static List<Map<String, Object>> skillsOf(Volunteer v) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Skill s : v.getSkills()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", s.getId());
+            m.put("name", s.getName());
+            m.put("level", s.getLevel());
+            list.add(m);
+        }
+        return list;
     }
 
     // POST /api/tasks/unavailable/{volunteerId}   body: { "date": "2026-12-01" }

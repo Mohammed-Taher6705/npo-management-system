@@ -51,7 +51,8 @@ Each distribution contains:
 - The beneficiary must exist.
 - The selected need must belong to the beneficiary.
 - The need must be open.
-- Only received in-kind donations can be distributed.
+- Only received in-kind donations can be distributed. An in-kind donation is RECEIVED as soon as it is recorded.
+- A donation whose items were already distributed cannot be deleted, cancelled or set back to PENDING.
 - The requested quantity must be positive.
 - The requested quantity cannot exceed available stock.
 - Duplicate distributions for the same need are rejected.
@@ -205,6 +206,14 @@ ObjectId normalization was introduced to ensure consistent storage and compariso
 
 Regression tests were added for both issues.
 
+### Donation Status Rules
+
+- A money donation becomes COMPLETED only through a payment, and can be paid only once.
+- The donor's total is added up again after every payment, status change or deletion.
+- A request that breaks these rules returns HTTP 409.
+
+`DonationRulesTest` and `DeletedAccountsTest` cover these rules and records that point to deleted accounts.
+
 ## 10. Running the Project
 
 Requirements:
@@ -214,7 +223,7 @@ Requirements:
 - MongoDB
 - Spring Boot
 
-From the backend directory, run the automated tests:
+From the backend directory, with MongoDB running, run the automated tests:
 
 ```bash
 mvn clean test
