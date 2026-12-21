@@ -9,6 +9,14 @@ import { request } from '../api'
 const MONEY_STATUSES = ['PENDING', 'FAILED', 'CANCELLED']
 const IN_KIND_STATUSES = ['PENDING', 'RECEIVED', 'CANCELLED']
 
+// Statuses an admin may pick next: paid money can only be cancelled, and cancelled money stays so.
+function nextStatuses(d) {
+  if (d.type === 'IN_KIND') return IN_KIND_STATUSES
+  if (d.status === 'COMPLETED') return ['CANCELLED']
+  if (d.status === 'CANCELLED') return []
+  return MONEY_STATUSES
+}
+
 const api = {
   list: () => request('/donations'),
   get: (id) => request(`/donations/${id}`),
@@ -721,7 +729,7 @@ export default function DonationPage() {
                     }
                     aria-label="Donation status"
                   >
-                    {[...new Set([d.status, ...(isInKind(d) ? IN_KIND_STATUSES : MONEY_STATUSES)])]
+                    {[...new Set([d.status, ...nextStatuses(d)])]
                       .filter(Boolean)
                       .map((status) => (
                         <option key={status}>

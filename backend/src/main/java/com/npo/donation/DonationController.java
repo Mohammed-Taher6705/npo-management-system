@@ -183,8 +183,9 @@ public class DonationController {
     // ===================================================================
 
     private static Donor loadDonor(String donorId) {
+        Document doc = DatabaseConnection.getInstance().selectById("users", donorId);
         Donor donor = new Donor();
-        if (donor.read(donorId) == null) {
+        if (doc == null || !"DONOR".equals(doc.getString("role")) || donor.read(donorId) == null) {
             throw notFound("Donor not found");
         }
         return donor;

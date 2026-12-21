@@ -6,11 +6,14 @@ import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
+import com.npo.facade.NpoFacade;
 import com.npo.payment.CashPayment;
 import com.npo.user.Donor;
+import com.npo.user.Volunteer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -67,6 +70,29 @@ class DonationRulesTest {
         d.setPaymentMethod(new CashPayment("Admin"));
         assertTrue(d.processPayment());
         assertEquals(80, savedTotal());
+    }
+
+    @Test
+    void aPaidDonationCannotBeReopenedAndChargedAgain() {
+        MoneyDonation d = paidDonation(100);
+        assertThrows(IllegalStateException.class, () -> d.changeStatus("PENDING"));
+        assertThrows(IllegalStateException.class, () -> d.changeStatus("FAILED"));
+        d.changeStatus("CANCELLED");
+        assertThrows(IllegalStateException.class, () -> d.changeStatus("PENDING"));
+        assertThrows(IllegalStateException.class, d::processPayment);
+        assertEquals(0, savedTotal());
+    }
+
+    @Test
+    void onlyADonorCanHaveDonationDocuments() {
+        Volunteer v = new Volunteer(tag + "v", tag + "v@test.org", "0100", "secret", "EMAIL", "Weekends");
+        v.create();
+        try {
+            DonationController controller = new DonationController(new NpoFacade());
+            assertThrows(ResponseStatusException.class, () -> controller.taxDocument(v.getId()));
+        } finally {
+            v.delete();
+        }
     }
 
     @Test

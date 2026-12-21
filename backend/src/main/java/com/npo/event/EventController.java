@@ -81,11 +81,8 @@ public class EventController {
     @PutMapping("/{id}")
     public Map<String, Object> editEvent(@PathVariable String id, @RequestBody Map<String, Object> data) {
         Event e = loadEvent(id);
-        e.setTitle(text(data, "title"));
-        e.setDate(date(data, "date"));
-        e.setLocation(text(data, "location"));
-        e.setCapacity(capacity(data));
-        e.edit();
+        e.changeDetails(text(data, "title"), date(data, "date"),   // Observer: attendees hear of a move
+                text(data, "location"), capacity(data));
         return toResponse(e);
     }
 

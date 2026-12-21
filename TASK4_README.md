@@ -209,6 +209,7 @@ Regression tests were added for both issues.
 ### Donation Status Rules
 
 - A money donation becomes COMPLETED only through a payment, and can be paid only once.
+- A paid money donation can only be cancelled, and a cancelled money donation cannot be reopened.
 - The donor's total is added up again after every payment, status change or deletion.
 - A request that breaks these rules returns HTTP 409.
 

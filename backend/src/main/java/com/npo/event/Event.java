@@ -115,6 +115,7 @@ public class Event implements ISubject {
     }
 
     public void cancelRegistration(User u) {
+        requireOpen();
         Registration removed = registrations.remove(u.getId());
         if (removed != null) {
             detach(removed.getAttendee());
@@ -132,7 +133,29 @@ public class Event implements ISubject {
         return attendees;
     }
 
+    /** Edits the event; attendees are notified when the date or the location changes. */
+    public void changeDetails(String newTitle, Date newDate, String newLocation, int newCapacity) {
+        requireOpen();
+        boolean moved = !newDate.equals(date) || !newLocation.equals(location);
+        title = newTitle;
+        date = newDate;
+        location = newLocation;
+        setCapacity(newCapacity);             // may move people in from the waiting list
+        edit();
+        if (moved) {
+            lastChange = "Event '" + title + "' changed: now on " + date + " at " + location;
+            notifyObservers();
+        }
+    }
+
     // ----- State pattern -----
+
+    /** A completed or cancelled event is history: nothing about it can change. */
+    private void requireOpen() {
+        if (state.isClosed()) {
+            throw new IllegalStateException("'" + title + "' is " + getStatus() + " and cannot be changed");
+        }
+    }
 
     /** Asks the current state to move to the requested status; invalid moves throw IllegalStateException. */
     public void changeStatus(String target) {
@@ -197,6 +220,7 @@ public class Event implements ISubject {
     }
 
     public void leaveWaitingList(User u) {
+        requireOpen();
         waitingList.remove(u.getId());
         edit();
     }

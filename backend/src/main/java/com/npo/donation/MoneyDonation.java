@@ -79,5 +79,20 @@ public class MoneyDonation extends Donation {
         return List.of("PENDING", "FAILED", "CANCELLED");
     }
 
+    // A paid donation can only be cancelled, and a cancelled one stays cancelled:
+    // going back to PENDING would let the same donation be charged a second time.
+    @Override
+    public void changeStatus(String newStatus) {
+        if (!newStatus.equals(status)) {
+            if ("CANCELLED".equals(status)) {
+                throw new IllegalStateException("A cancelled money donation cannot be reopened; record a new one");
+            }
+            if ("COMPLETED".equals(status) && !"CANCELLED".equals(newStatus)) {
+                throw new IllegalStateException("A paid donation can only be cancelled");
+            }
+        }
+        super.changeStatus(newStatus);
+    }
+
     public String getCurrency() { return currency; }
 }

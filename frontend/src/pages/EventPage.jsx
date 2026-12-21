@@ -296,7 +296,9 @@ export default function EventPage() {
                     <td>
                       <div className="actions">
                         <button onClick={() => markAttended(r.userId)}>Attended</button>
-                        <button className="danger" onClick={() => cancel(r.userId)}>Cancel</button>
+                        {selected.nextStatuses.length > 0 && (
+                          <button className="danger" onClick={() => cancel(r.userId)}>Cancel</button>
+                        )}
                         <button onClick={() => showNotifications(r.userId)}>Notifications</button>
                       </div>
                     </td>
