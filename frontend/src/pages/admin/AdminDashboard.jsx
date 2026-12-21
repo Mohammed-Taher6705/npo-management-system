@@ -16,9 +16,11 @@ const cards = [
   ['totalDistributions', 'Distributions'],
 ]
 
+const loadStats = () => api.get('/facade/dashboard')
+
 // The numbers come from NpoFacade.getDashboardStats() (Facade), one call for the whole page.
 export default function AdminDashboard() {
-  const { data: stats, error, reload } = useLoad(() => api.get('/facade/dashboard'))
+  const { data: stats, error, reload } = useLoad(loadStats)
 
   return (
     <>

@@ -5,10 +5,11 @@ import { useLoad } from '../../admin/useLoad'
 import { canDeleteUser, filterUsers } from '../../admin/rules'
 
 const ROLES = ['ALL', 'ADMIN', 'DONOR', 'VOLUNTEER', 'BENEFICIARY']
+const loadUsers = () => api.get('/users')
 
 export default function AdminUsers() {
   const admin = useOutletContext()
-  const { data: users, error, reload } = useLoad(() => api.get('/users'))
+  const { data: users, error, reload } = useLoad(loadUsers)
   const [role, setRole] = useState('ALL')
   const [query, setQuery] = useState('')
   const [message, setMessage] = useState(null)
