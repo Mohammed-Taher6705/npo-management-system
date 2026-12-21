@@ -2,7 +2,7 @@ import { adminApi, notConnected } from '../../admin/adminApi'
 import { useLoad } from '../../admin/useLoad'
 import NotConnected from './NotConnected'
 
-// Proxy pattern view: AdminServiceProxy checks the role and writes every attempt to admin_logs.
+// Proxy pattern view: the admin proxy checks the role and logs every attempt; this page lists that log.
 export default function AdminLogs() {
   const { data: logs, error, reload } = useLoad(adminApi.logs)
 

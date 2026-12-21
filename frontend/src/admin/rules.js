@@ -8,6 +8,17 @@ export function canDeleteUser(admin, user) {
   return admin.id !== user.id
 }
 
+// DELETE /users/{id} removes only the user, DELETE /beneficiaries/{id} removes their needs first
+export function deletePath(user) {
+  return user.role === 'BENEFICIARY' ? `/beneficiaries/${user.id}` : `/users/${user.id}`
+}
+
+// Spring answers 404 "No static resource ..." while the admin endpoints are not in the running backend.
+// Any other 404 (for example "User not found") is a real answer and is shown as an error.
+export function notConnected(error) {
+  return error.status === 404 && String(error.message).startsWith('No static resource')
+}
+
 // role is 'ALL' or one of the four roles; query matches the name or the email
 export function filterUsers(users, role, query) {
   const text = query.trim().toLowerCase()

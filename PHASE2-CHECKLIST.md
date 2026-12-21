@@ -42,7 +42,7 @@ The expected results below are for the seed data.
 ## Admin pages (login, Façade, distributions)
 | # | Step | Expected |
 |---|---|---|
-| 14 | Open http://localhost:5173/admin without logging in | You are sent to the login page. The menu has no Admin link |
+| 14 | Open http://localhost:5173/admin without logging in | You are sent to the login page. The menu shows "Admin login" only, not the Admin link |
 | 15 | Log in as admin with a wrong password | "Wrong email or password" |
 | 16 | Log in as `admin@npo.org` / `demo1234` | The dashboard opens and the Admin link appears in the menu |
 | 17 | Dashboard | 7 users (2 donors, 2 volunteers, 2 beneficiaries), 4 donations, 2 events, 3 needs, 1 distribution |
@@ -54,6 +54,7 @@ The expected results below are for the seed data.
 
 ## Admin backend (Command, Proxy)
 These steps need the admin backend to be running with the rest. Until then the two pages say "The admin backend is not connected yet".
+The pages call `GET /api/admin/history`, `POST /api/admin/undo` and `GET /api/admin/logs` with the admin's id in an `X-User-Id` header (all in `frontend/src/admin/adminApi.js`, with the fields each list needs).
 
 | # | Step | Expected |
 |---|---|---|

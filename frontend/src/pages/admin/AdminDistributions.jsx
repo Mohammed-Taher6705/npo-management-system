@@ -94,7 +94,7 @@ export default function AdminDistributions() {
             </select>
           </label>
           <label>Received in-kind donation
-            <select required value={form.donationId} onChange={e => setForm({ ...form, donationId: e.target.value })}>
+            <select required value={form.donationId} onChange={e => { setAvailable(null); setForm({ ...form, donationId: e.target.value }) }}>
               <option value="">{stock.length ? 'Choose a donation' : 'No received in-kind donations'}</option>
               {stock.map(d => <option key={d.id} value={d.id}>{d.itemName} (donated: {d.quantity})</option>)}
             </select>

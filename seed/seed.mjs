@@ -2,6 +2,7 @@
 //   node seed/seed.mjs            (backend on http://localhost:8080)
 //   node seed/seed.mjs http://localhost:8080/api
 // Running it twice is safe: it stops if the demo admin already exists.
+// If a run stops halfway, drop the npo database and run it again.
 
 const API = (process.argv[2] || 'http://localhost:8080/api').replace(/\/$/, '')
 const PASSWORD = 'demo1234'
@@ -24,7 +25,10 @@ function user(role, name, email, extra) {
   return post('/users/register', { role, name, email, phone: '01000000000', password: PASSWORD, preferredChannel: 'EMAIL', ...extra })
 }
 
-const existing = await get('/users')
+const existing = await get('/users').catch(() => {
+  console.error(`Cannot reach the backend at ${API}. Start it first.`)
+  process.exit(1)
+})
 if (existing.some(u => u.email === 'admin@npo.org')) {
   console.log('Seed data is already there (admin@npo.org exists). Nothing was added.')
   process.exit(0)

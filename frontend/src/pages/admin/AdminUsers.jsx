@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { api } from '../../api'
 import { useLoad } from '../../admin/useLoad'
-import { canDeleteUser, filterUsers } from '../../admin/rules'
+import { canDeleteUser, deletePath, filterUsers } from '../../admin/rules'
 
 const ROLES = ['ALL', 'ADMIN', 'DONOR', 'VOLUNTEER', 'BENEFICIARY']
 const loadUsers = () => api.get('/users')
@@ -20,7 +20,7 @@ export default function AdminUsers() {
     setBusy(true)
     setMessage(null)
     try {
-      await api.del(`/users/${user.id}`)
+      await api.del(deletePath(user))
       setMessage({ text: `${user.name} was deleted.` })
       reload()
     } catch (e) {

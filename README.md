@@ -104,8 +104,8 @@ Requirements collected from users, on top of the basic project description:
 | `/admin` | Admin dashboard | System totals from `NpoFacade.getDashboardStats()` (Façade) |
 | `/admin/users` | User management | All users, filter by role, search, delete |
 | `/admin/distributions` | Distributions | Give a received in-kind donation to a beneficiary's open need; impact report (Façade) |
-| `/admin/history` | Command history | Executed admin commands and Undo (Command) |
-| `/admin/logs` | Admin logs | Every admin action checked and logged by the proxy (Proxy) |
+| `/admin/history` | Command history | Executed admin commands and Undo (Command). Needs the admin backend (part 3); until it is merged the page says it is not connected |
+| `/admin/logs` | Admin logs | Admin actions checked and logged by the proxy (Proxy). Needs the admin backend (part 3), same as above |
 
 ## Rules
 - No `System.out` in model/pattern classes. Output belongs to the React views.

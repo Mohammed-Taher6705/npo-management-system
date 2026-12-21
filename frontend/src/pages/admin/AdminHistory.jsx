@@ -3,7 +3,7 @@ import { adminApi, notConnected } from '../../admin/adminApi'
 import { useLoad } from '../../admin/useLoad'
 import NotConnected from './NotConnected'
 
-// Command pattern view: every admin action is a command kept by CommandInvoker; Undo reverses the last one.
+// Command pattern view: lists the admin commands the backend executed; Undo reverses the last one.
 export default function AdminHistory() {
   const { data: history, error, reload } = useLoad(adminApi.history)
   const [message, setMessage] = useState(null)

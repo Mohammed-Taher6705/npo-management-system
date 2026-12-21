@@ -68,6 +68,13 @@ class SystemFlowTest {
             db.getCollection("distributions").deleteMany(Filters.eq("donationId", id));
             db.delete("donations", id);
         }
+        // setUp() stopped early if one of these is missing
+        if (admin == null || donor == null || beneficiary == null || category == null) {
+            if (beneficiary != null) beneficiary.delete();
+            if (donor != null) donor.delete();
+            if (admin != null) admin.delete();
+            return;
+        }
         for (Need need : beneficiary.getNeeds()) {
             db.delete("needs", need.getId());
         }

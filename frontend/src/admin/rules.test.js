@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isAdmin, canDeleteUser, filterUsers, openNeeds, distributableDonations } from './rules.js'
+import { isAdmin, canDeleteUser, deletePath, notConnected, filterUsers, openNeeds, distributableDonations } from './rules.js'
 import { readAdmin, saveAdmin, clearAdmin } from './session.js'
 
 const admin = { id: 'a1', role: 'ADMIN', name: 'Sara Admin', email: 'admin@npo.org' }
@@ -26,6 +26,18 @@ test('only a user with the ADMIN role is an admin', () => {
 test('an admin cannot delete their own account', () => {
   assert.equal(canDeleteUser(admin, admin), false)
   assert.equal(canDeleteUser(admin, donor), true)
+})
+
+test('a beneficiary is deleted through /beneficiaries, which removes the needs too', () => {
+  assert.equal(deletePath({ id: 'b1', role: 'BENEFICIARY' }), '/beneficiaries/b1')
+  assert.equal(deletePath(donor), '/users/d1')
+  assert.equal(deletePath(volunteer), '/users/v1')
+})
+
+test('only a missing endpoint counts as not connected', () => {
+  assert.equal(notConnected({ status: 404, message: 'No static resource api/admin/history.' }), true)
+  assert.equal(notConnected({ status: 404, message: 'User not found' }), false)
+  assert.equal(notConnected({ status: 500, message: 'Internal Server Error' }), false)
 })
 
 test('users are filtered by role', () => {
