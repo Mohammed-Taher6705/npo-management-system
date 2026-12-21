@@ -83,6 +83,15 @@ public class Beneficiary extends User{
         saveBeneficiaryFields();
     }
 
+    /** A beneficiary's needs are deleted with the account. */
+    @Override
+    public void delete() {
+        for (Need n : needs) {
+            n.delete();
+        }
+        super.delete();
+    }
+
     @Override
     public Beneficiary read(String id) {
         if (super.read(id) == null) {
@@ -96,8 +105,9 @@ public class Beneficiary extends User{
         List<String> needIds = doc.getList("needIds", String.class);
         for (String needId : needIds) {
             Need n = new Need();
-            n.read(needId);
-            needs.add(n);
+            if (needId != null && n.read(needId) != null) {
+                needs.add(n);
+            }
         }
         return this;
     }

@@ -53,7 +53,9 @@ public class VolunteerTask implements ISubject {
         List<String> volunteerIds = doc.getList("volunteerIds", String.class);
         for (String volunteerId : volunteerIds) {
             Volunteer v = new Volunteer();
-            v.read(volunteerId);
+            if (volunteerId == null || v.read(volunteerId) == null) {
+                continue;                 // the volunteer's account was deleted
+            }
             assignees.add(v);
             attach(v);                    // every assignee observes the task
         }
@@ -100,6 +102,11 @@ public class VolunteerTask implements ISubject {
 
     // ----- changes that notify all assignees -----
     public void changeDate(Date newDate) {
+        for (Volunteer v : assignees) {   // client requirement: nobody works on an unavailable date
+            if (!v.isAvailableOn(newDate)) {
+                throw new IllegalStateException(v.getName() + " is unavailable on the new date");
+            }
+        }
         date = newDate;
         edit();
         lastChange = "Task '" + title + "' moved to " + date;

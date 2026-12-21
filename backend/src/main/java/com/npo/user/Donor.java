@@ -62,10 +62,16 @@ public class Donor extends User {
         DatabaseConnection.getInstance().update("users", id, data);
     }
 
-    // called after each successful donation
-    public void addToTotal(double amount) {
-        totalDonated = totalDonated + amount;
-        edit();
+    // called whenever a donation is paid, received, changed or deleted:
+    // adding the donations up again keeps the total correct in every case
+    public void refreshTotal() {
+        totalDonated = 0;
+        for (Donation d : getDonations()) {
+            if (d.isCounted()) {
+                totalDonated = totalDonated + d.getAmount();
+            }
+        }
+        DatabaseConnection.getInstance().update("users", id, new Document("totalDonated", totalDonated));
     }
 
     public String getDonorType() { return donorType; }

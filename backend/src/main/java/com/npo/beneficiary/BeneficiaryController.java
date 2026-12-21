@@ -84,11 +84,7 @@ public class BeneficiaryController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteBeneficiary(@PathVariable String id) {
-        Beneficiary b = loadBeneficiary(id);
-        for (Need n : b.getNeeds()) {
-            n.delete();
-        }
-        b.delete();
+        loadBeneficiary(id).delete();
     }
 
     // POST /api/beneficiaries/{id}/needs   body: { categoryId, priority: "LOW" | "MEDIUM" | "HIGH" }

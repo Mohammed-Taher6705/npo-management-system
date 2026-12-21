@@ -67,7 +67,9 @@ public class Event implements ISubject {
             for (Document w : waitDocs) {
                 Registration r = new Registration();
                 r.load(w);
-                waitingList.enqueue(r);
+                if (r.hasAttendee()) {            // skip deleted accounts
+                    waitingList.enqueue(r);
+                }
             }
         }
 
@@ -78,8 +80,10 @@ public class Event implements ISubject {
             for (Document regDoc : regDocs) {
                 Registration r = new Registration();
                 r.load(regDoc);
-                registrations.add(r);
-                attach(r.getAttendee());          // every attendee observes the event
+                if (r.hasAttendee()) {            // skip deleted accounts
+                    registrations.add(r);
+                    attach(r.getAttendee());      // every attendee observes the event
+                }
             }
         }
         return this;

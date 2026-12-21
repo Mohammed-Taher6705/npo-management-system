@@ -26,6 +26,7 @@ import com.npo.common.DatabaseConnection;
 import com.npo.document.DocumentGenerator;
 import com.npo.document.DonationReceipt;
 import com.npo.document.TaxDocument;
+import com.npo.facade.NpoFacade;
 import com.npo.payment.CashPayment;
 import com.npo.payment.CheckPayment;
 import com.npo.payment.ExternalPaymentGateway;
@@ -36,6 +37,7 @@ import com.npo.user.Donor;
 
 /**
  * Controller (MVC) for donations. View: React DonationPage (JSON over REST).
+ * Facade: donate() hands the whole workflow (register, pay, receipt) to NpoFacade.
  * Factory Method: creatorFor() picks MoneyDonationCreator or InKindDonationCreator.
  * Strategy: paymentFor() builds the payment method and gives it to the MoneyDonation (context).
  * Adapter: the "gateway" method wraps ExternalPaymentGateway in PaymentGatewayAdapter.
@@ -47,6 +49,12 @@ import com.npo.user.Donor;
 public class DonationController {
 
     private static final String COLLECTION = "donations";
+
+    private final NpoFacade facade;
+
+    public DonationController(NpoFacade facade) {
+        this.facade = facade;
+    }
 
     // ===================================================================
     // Endpoints
@@ -75,19 +83,11 @@ public class DonationController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> donate(@RequestBody Map<String, Object> data) {
         Donor donor = loadDonor(text(data, "donorId"));
-        DonationCreator creator = creatorFor(data);    
-        IPaymentMethod payment = paymentFor(data);             // Factory Method
-        Donation donation = creator.registerDonation(donor);
+        DonationCreator creator = creatorFor(data);            // Factory Method
+        IPaymentMethod payment = paymentFor(data);             // Strategy / Adapter (null = pay later)
 
-        if (donation instanceof MoneyDonation) {                     // Strategy
-            
-            if (payment != null) {                                   // null = pay later
-                MoneyDonation money = (MoneyDonation) donation;
-                money.setPaymentMethod(payment);
-                money.processPayment();
-            }
-        }
-        return toResponse(findDocument(donation.getId()));
+        NpoFacade.DonationResult result = facade.makeDonation(donor, creator, payment);
+        return toResponse(findDocument(result.donationId()));
     }
 
     // POST /api/donations/{id}/pay   body: { paymentMethod, receivedBy | checkNo+bankName | cardHolder | accountEmail }
@@ -126,8 +126,7 @@ public class DonationController {
     public Map<String, Object> editDonation(@PathVariable String id,
                                             @RequestBody Map<String, Object> data) {
         Donation donation = loadDonation(id);
-        donation.setStatus(text(data, "status"));
-        donation.edit();
+        donation.changeStatus(text(data, "status"));           // may throw IllegalStateException
         return toResponse(findDocument(id));
     }
 
@@ -272,6 +271,13 @@ public class DonationController {
 
     private static ResponseStatusException notFound(String msg) {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, msg);
+    }
+
+    /** A payment or status change the donation does not allow becomes a clean 409. */
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public String notAllowed(IllegalStateException e) {
+        return e.getMessage();
     }
 
     /** A malformed MongoDB id becomes a clean 400 instead of a 500. */

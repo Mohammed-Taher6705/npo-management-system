@@ -1,5 +1,6 @@
 package com.npo.user;
 
+import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
 import com.npo.common.IObserver;
 import com.npo.common.ISubject;
@@ -157,7 +158,13 @@ public abstract class User implements IObserver {
         this.name = name;
     }
 
+    /** Emails are used to log in, so two accounts cannot share one. */
     public void setEmail(String email) {
+        for (Document doc : DatabaseConnection.getInstance().select("users", Filters.eq("email", email))) {
+            if (!doc.getObjectId("_id").toHexString().equals(id)) {
+                throw new IllegalArgumentException("Email already registered");
+            }
+        }
         this.email = email;
     }
 
