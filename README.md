@@ -30,7 +30,10 @@ A management system for a non-profit organization: donations, volunteers, events
    npm run dev
    ```
    Open http://localhost:5173. The Health page (http://localhost:5173/health) must show `Backend: UP | MongoDB: UP`.
-4. Tests: `cd backend` then `mvn test`.
+4. Demo data (optional): with the backend running, `node seed/seed.mjs` adds users of every role, events,
+   donations, needs and one distribution through the REST API. Admin login: `admin@npo.org` / `demo1234`.
+5. Tests: `cd backend` then `mvn test` (MongoDB must be running), and `cd frontend` then `npm test`.
+6. Full walk-through of every module: `PHASE2-CHECKLIST.md`.
 
 ## Design patterns (Phase 1)
 | Pattern | Where | What it does |
@@ -50,6 +53,7 @@ A management system for a non-profit organization: donations, volunteers, events
 | Iterator | `IIterator`, `IAggregate`, `CollectionIterator` + `RegistrationCollection`, `WaitingListCollection` | Walk through registrations and the waiting list without exposing the list |
 | Adapter | `PaymentGatewayAdapter` wraps `ExternalPaymentGateway` | The external gateway (amounts in cents, its own method names) is used as a normal `IPaymentMethod` |
 | Template Method | `DocumentGenerator.generate()` → `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` | Every document is built in the same steps (header, body, footer); each subclass fills in its own title and body, and may override the footer |
+| Façade | `NpoFacade` (`makeDonation`, `getDashboardStats`, `getImpactReport`) | One simple entry point over the donation, payment, receipt and statistics classes; the controllers and the admin dashboard call it instead of each subsystem |
 
 ## Client requirements
 Requirements collected from users, on top of the basic project description:
@@ -83,6 +87,8 @@ Requirements collected from users, on top of the basic project description:
 | `beneficiary` | B | `Need`, `BeneficiaryController` |
 | `lookup` | B | `LookupTable`, `ItemCategory`, `Skill`, `NeedCategory`, `LookupController` |
 | `document` | B | `DocumentGenerator`, `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` |
+| `facade` | Phase 2 | `NpoFacade`, `FacadeController` |
+| `distribution` | Phase 2 | `Distribution`, `DistributionService`, `DistributionController` |
 
 ## Frontend pages
 | Route | Page | Shows |
@@ -94,6 +100,12 @@ Requirements collected from users, on top of the basic project description:
 | `/volunteers` | Volunteers | Tasks, assignment, hours, unavailable dates, volunteer certificate (Template Method) |
 | `/beneficiaries` | Beneficiaries | Beneficiaries, needs, urgent alerts to admins |
 | `/health` | Health | Backend and MongoDB status |
+| `/login` | Admin login | Signs an admin in; the Admin link in the menu appears only after that |
+| `/admin` | Admin dashboard | System totals from `NpoFacade.getDashboardStats()` (Façade) |
+| `/admin/users` | User management | All users, filter by role, search, delete |
+| `/admin/distributions` | Distributions | Give a received in-kind donation to a beneficiary's open need; impact report (Façade) |
+| `/admin/history` | Command history | Executed admin commands and Undo (Command) |
+| `/admin/logs` | Admin logs | Every admin action checked and logged by the proxy (Proxy) |
 
 ## Rules
 - No `System.out` in model/pattern classes. Output belongs to the React views.
@@ -102,5 +114,5 @@ Requirements collected from users, on top of the basic project description:
 
 ## MongoDB collections
 `users` (field `role`), `donations` (field `type`), `events` (registrations and waiting list embedded),
-`volunteerTasks`, `hoursLogs`, `needs`, `notifications`,
+`volunteerTasks`, `hoursLogs`, `needs`, `notifications`, `distributions`,
 `skills`, `item_categories`, `need_categories` (lookup tables).
