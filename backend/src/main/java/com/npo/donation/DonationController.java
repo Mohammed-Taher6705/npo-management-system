@@ -1,4 +1,5 @@
 package com.npo.donation;
+import com.npo.facade.NpoFacade;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,7 +48,11 @@ import com.npo.user.Donor;
 public class DonationController {
 
     private static final String COLLECTION = "donations";
+    private final NpoFacade facade;
 
+    public DonationController(NpoFacade facade) {
+    this.facade = facade;
+    }
     // ===================================================================
     // Endpoints
     // ===================================================================
@@ -73,21 +78,17 @@ public class DonationController {
     // body (in-kind): { type: "in-kind", donorId, itemName, quantity, estimatedValue }
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> donate(@RequestBody Map<String, Object> data) {
-        Donor donor = loadDonor(text(data, "donorId"));
-        DonationCreator creator = creatorFor(data);    
-        IPaymentMethod payment = paymentFor(data);             // Factory Method
-        Donation donation = creator.registerDonation(donor);
+    public Map<String, Object> donate(
+        @RequestBody Map<String, Object> data) {
 
-        if (donation instanceof MoneyDonation) {                     // Strategy
-            
-            if (payment != null) {                                   // null = pay later
-                MoneyDonation money = (MoneyDonation) donation;
-                money.setPaymentMethod(payment);
-                money.processPayment();
-            }
-        }
-        return toResponse(findDocument(donation.getId()));
+    Donor donor = loadDonor(text(data, "donorId"));
+    DonationCreator creator = creatorFor(data);
+    IPaymentMethod payment = paymentFor(data);
+
+    NpoFacade.DonationResult result =
+            facade.makeDonation(donor, creator, payment);
+
+    return toResponse(findDocument(result.donationId()));
     }
 
     // POST /api/donations/{id}/pay   body: { paymentMethod, receivedBy | checkNo+bankName | cardHolder | accountEmail }
