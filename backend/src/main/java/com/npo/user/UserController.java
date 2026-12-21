@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
+import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 
 /**
@@ -35,6 +36,9 @@ import com.npo.common.DatabaseConnection;
 @RequestMapping("/api/users")
 @CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class UserController {
+
+    // Protection Proxy for administrator-only operations.
+    private final AdminServiceProxy adminProxy = new AdminServiceProxy();
 
     // POST /api/users/register
     @PostMapping("/register")
@@ -95,7 +99,7 @@ public class UserController {
     }
 
     // POST /api/users/login
-     @PostMapping("/login")
+    @PostMapping("/login")
     public Map<String, Object> login(
             @RequestBody Map<String, Object> data,
             HttpServletRequest request) {
@@ -117,6 +121,7 @@ public class UserController {
 
         return toResponse(user);
     }
+
     // POST /api/users/logout
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -125,8 +130,11 @@ public class UserController {
     }
 
     // GET /api/users
+    // Only authenticated administrators can view all users.
     @GetMapping
-    public List<Map<String, Object>> listUsers() {
+    public List<Map<String, Object>> listUsers(HttpServletRequest request) {
+
+        adminProxy.authorizeAdmin(request);
 
         List<Map<String, Object>> result = new ArrayList<>();
 
