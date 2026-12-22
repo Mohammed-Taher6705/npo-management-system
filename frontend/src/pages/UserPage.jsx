@@ -20,7 +20,7 @@ const EMPTY_USER = {
   familySize: 1,
 }
 
-export default function UserPage() {
+export default function UserPage({ admin }) {
   const [users, setUsers] = useState([])
   const [form, setForm] = useState(EMPTY_USER)
   const [selected, setSelected] = useState(null)
@@ -33,7 +33,9 @@ export default function UserPage() {
     setMessageKind(kind)
   }
 
+  // Anyone can register here; only an administrator sees the list.
   function loadUsers() {
+    if (!admin) return
     api.get('/users')
       .then(setUsers)
       .catch(err => showMessage(err.message, 'error'))
@@ -296,7 +298,7 @@ export default function UserPage() {
 
           {form.role === 'ADMIN' && (
             <p className="muted">
-              No additional information is required for an administrator.
+              Only a logged-in administrator can add another one. The first administrator can register freely.
             </p>
           )}
 
@@ -370,7 +372,9 @@ export default function UserPage() {
             {!users.length && (
               <tr>
                 <td colSpan={6}>
-                  No users to display. Register a user to get started.
+                  {admin
+                    ? 'No users to display. Register a user to get started.'
+                    : 'Log in as an administrator to see the users.'}
                 </td>
               </tr>
             )}

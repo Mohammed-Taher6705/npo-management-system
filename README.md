@@ -30,7 +30,10 @@ A management system for a non-profit organization: donations, volunteers, events
    npm run dev
    ```
    Open http://localhost:5173. The Health page (http://localhost:5173/health) must show `Backend: UP | MongoDB: UP`.
-4. Tests: `cd backend` then `mvn test`.
+4. Demo data (optional): with the backend running, `node seed/seed.mjs` adds users of every role, events,
+   donations, needs and one distribution through the REST API. Admin login: `admin@npo.org` / `demo1234`.
+5. Tests: `cd backend` then `mvn test` (MongoDB must be running), and `cd frontend` then `npm test`.
+6. Full walk-through of every module: `PHASE2-CHECKLIST.md`.
 
 ## Design patterns (Phase 1)
 | Pattern | Where | What it does |
@@ -97,6 +100,12 @@ Requirements collected from users, on top of the basic project description:
 | `/volunteers` | Volunteers | Tasks, assignment, hours, unavailable dates, volunteer certificate (Template Method) |
 | `/beneficiaries` | Beneficiaries | Beneficiaries, needs, urgent alerts to admins |
 | `/health` | Health | Backend and MongoDB status |
+| `/login` | Admin login | Signs an admin in; the Admin link in the menu appears only after that |
+| `/admin` | Admin dashboard | System totals from `NpoFacade.getDashboardStats()` (Façade) |
+| `/admin/users` | User management | All users, filter by role, search, delete |
+| `/admin/distributions` | Distributions | Give a received in-kind donation to a beneficiary's open need; impact report (Façade) |
+| `/admin/history` | Command history | Executed admin commands and Undo (Command). Needs the admin backend (part 3); until it is merged the page says it is not connected |
+| `/admin/logs` | Admin logs | Admin actions checked and logged by the proxy (Proxy). Needs the admin backend (part 3), same as above |
 
 ## Rules
 - No `System.out` in model/pattern classes. Output belongs to the React views.

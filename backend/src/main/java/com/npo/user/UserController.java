@@ -43,7 +43,9 @@ public class UserController {
     // POST /api/users/register
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public Map<String, Object> register(@RequestBody Map<String, Object> data) {
+    public Map<String, Object> register(
+            @RequestBody Map<String, Object> data,
+            HttpServletRequest request) {
 
         String role = text(data, "role");
         String name = text(data, "name");
@@ -52,12 +54,11 @@ public class UserController {
         String password = text(data, "password");
         String channel = text(data, "preferredChannel");
 
-        // Public registration cannot create administrator accounts.
-        if (role.equals("ADMIN")) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Administrator accounts cannot be created through public registration"
-            );
+        // Only an administrator can create another one. The very first administrator
+        // is the exception: an empty system has nobody who could create it.
+        if (role.equals("ADMIN") && !DatabaseConnection.getInstance()
+                .select("users", Filters.eq("role", "ADMIN")).isEmpty()) {
+            adminProxy.authorizeAdmin(request);
         }
 
         if (!DatabaseConnection.getInstance()
@@ -86,6 +87,9 @@ public class UserController {
                     text(data, "address"),
                     Integer.parseInt(text(data, "familySize"))
             );
+
+        } else if (role.equals("ADMIN")) {
+            user = new Admin(name, email, phone, password, channel);
 
         } else {
             throw new ResponseStatusException(
@@ -195,7 +199,8 @@ public class UserController {
     // DELETE /api/users/{id}
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteUser(@PathVariable String id) {
+    public void deleteUser(@PathVariable String id, HttpServletRequest request) {
+        adminProxy.authorizeAdmin(request);
         loadUser(id).delete();
     }
 

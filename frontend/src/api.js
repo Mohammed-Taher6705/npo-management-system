@@ -10,7 +10,11 @@ export async function request(url, options = {}) {
     const raw = await res.text()
     let message = raw
     try { const data = JSON.parse(raw); message = data.message || data.detail || data.error || raw } catch { /* plain text response */ }
-    throw new Error(message || `Request failed (${res.status})`)
+    const error = new Error(message || `Request failed (${res.status})`)
+    error.status = res.status
+    // the backend session ended (restart or timeout): tell App to forget the logged-in admin
+    if (res.status === 401 && url !== '/users/login') window.dispatchEvent(new Event('session-ended'))
+    throw error
   }
   return res.status === 204 ? null : res.json()
 }

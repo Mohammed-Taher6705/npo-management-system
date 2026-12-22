@@ -88,3 +88,15 @@ body {
 .lookup-page .donations-table select { width: auto; min-width: 135px; padding: 6px 8px; }
 .donations-table .actions { flex-wrap: nowrap; gap: 6px; }
 .donations-table .actions button { padding: 6px 10px; white-space: nowrap; }
+
+/* Admin pages */
+.nav-button { margin-left: auto; border: 1px solid #d9eee8; background: transparent; color: #d9eee8; padding: 8px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+.nav-button:hover { background: #245e55; color: #fff; }
+.login-page { max-width: 460px; }
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; border-bottom: 1px solid #dbe2e6; padding-bottom: 12px; }
+.admin-tabs a { color: #213447; text-decoration: none; padding: 8px 12px; border-radius: 8px; border: 1px solid #b7c4cd; background: white; }
+.admin-tabs a.active { background: #176858; border-color: #176858; color: white; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin: 16px 0 20px; }
+.stat-card { background: white; border: 1px solid #dbe2e6; border-radius: 12px; padding: 16px; display: grid; gap: 4px; }
+.stat-value { font-size: 28px; font-weight: 700; color: #176858; }
+.stat-label { color: #526170; }
