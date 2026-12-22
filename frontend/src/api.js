@@ -3,6 +3,7 @@ const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 export async function request(url, options = {}) {
   const res = await fetch(`${API_BASE}${url}`, {
     ...options,
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...options.headers },
   })
   if (!res.ok) {

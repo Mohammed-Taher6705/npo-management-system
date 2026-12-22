@@ -178,6 +178,25 @@ public class Event implements ISubject {
         notifyObservers();
     }
 
+    public void restoreStatus(String previousStatus) {
+
+    if ("UPCOMING".equals(previousStatus)) {
+        transitionTo(new UpcomingState());
+
+    } else if ("ONGOING".equals(previousStatus)) {
+        transitionTo(new OngoingState());
+
+    } else if ("COMPLETED".equals(previousStatus)) {
+        transitionTo(new CompletedState());
+
+    } else if ("CANCELLED".equals(previousStatus)) {
+        transitionTo(new CancelledState());
+
+    } else {
+        throw new IllegalArgumentException("Unknown event status: " + previousStatus);
+    }
+}
+
     // ----- Extra: event reminder -----
 
     /** Sends a reminder to every registered attendee. Returns how many were reminded. */

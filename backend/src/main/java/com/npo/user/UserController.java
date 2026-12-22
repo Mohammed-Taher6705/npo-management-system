@@ -1,5 +1,8 @@
+
 package com.npo.user;
 
+import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
+import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 
 /**
@@ -30,15 +34,17 @@ import com.npo.common.DatabaseConnection;
  */
 @RestController
 @RequestMapping("/api/users")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class UserController {
 
+    // Protection Proxy for administrator-only operations.
+    private final AdminServiceProxy adminProxy = new AdminServiceProxy();
+
     // POST /api/users/register
-    // body: { role, name, email, phone, password, preferredChannel,
-    //         donorType | availability | address + familySize }
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> register(@RequestBody Map<String, Object> data) {
+
         String role = text(data, "role");
         String name = text(data, "name");
         String email = text(data, "email");
@@ -46,44 +52,98 @@ public class UserController {
         String password = text(data, "password");
         String channel = text(data, "preferredChannel");
 
-        if (!DatabaseConnection.getInstance().select("users", Filters.eq("email", email)).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email already registered");
+        // Public registration cannot create administrator accounts.
+        if (role.equals("ADMIN")) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Administrator accounts cannot be created through public registration"
+            );
+        }
+
+        if (!DatabaseConnection.getInstance()
+                .select("users", Filters.eq("email", email)).isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Email already registered"
+            );
         }
 
         User user;
+
         if (role.equals("DONOR")) {
             user = new Donor(name, email, phone, password, channel, text(data, "donorType"));
+
         } else if (role.equals("VOLUNTEER")) {
             user = new Volunteer(name, email, phone, password, channel, text(data, "availability"));
+
         } else if (role.equals("BENEFICIARY")) {
-            user = new Beneficiary(name, email, phone, password, channel,
-                    text(data, "address"), Integer.parseInt(text(data, "familySize")));
-        } else if (role.equals("ADMIN")) {
-            user = new Admin(name, email, phone, password, channel);
+            user = new Beneficiary(
+                    name,
+                    email,
+                    phone,
+                    password,
+                    channel,
+                    text(data, "address"),
+                    Integer.parseInt(text(data, "familySize"))
+            );
+
         } else {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown role: " + role);
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unknown role: " + role
+            );
         }
+
         user.create();
         return toResponse(user);
     }
 
-    // POST /api/users/login   body: { role, email, password }
+    // POST /api/users/login
     @PostMapping("/login")
-    public Map<String, Object> login(@RequestBody Map<String, Object> data) {
+    public Map<String, Object> login(
+            @RequestBody Map<String, Object> data,
+            HttpServletRequest request) {
+
         User user = emptyUser(text(data, "role"));
+
         if (!user.login(text(data, "email"), text(data, "password"))) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password");
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Wrong email or password"
+            );
         }
+
+        HttpSession session = request.getSession();
+        request.changeSessionId();
+
+        session.setAttribute("userId", user.getId());
+        session.setAttribute("role", user.getRole());
+
         return toResponse(user);
     }
 
-    // GET /api/users            (admin: list everyone)
+    // POST /api/users/logout
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(HttpSession session) {
+        session.invalidate();
+    }
+
+    // GET /api/users
+    // Only authenticated administrators can view all users.
     @GetMapping
-    public List<Map<String, Object>> listUsers() {
+    public List<Map<String, Object>> listUsers(HttpServletRequest request) {
+
+        adminProxy.authorizeAdmin(request);
+
         List<Map<String, Object>> result = new ArrayList<>();
+
         for (Document doc : new Admin().getAllUsers()) {
-            result.add(toResponse(loadUser(doc.getObjectId("_id").toHexString())));
+            result.add(toResponse(
+                    loadUser(doc.getObjectId("_id").toHexString())
+            ));
         }
+
         return result;
     }
 
@@ -93,25 +153,42 @@ public class UserController {
         return toResponse(loadUser(id));
     }
 
-    // PUT /api/users/{id}   body: { name, email, phone, preferredChannel }  (edit profile)
+    // PUT /api/users/{id}
     @PutMapping("/{id}")
-    public Map<String, Object> editProfile(@PathVariable String id, @RequestBody Map<String, Object> data) {
+    public Map<String, Object> editProfile(
+            @PathVariable String id,
+            @RequestBody Map<String, Object> data) {
+
         User user = loadUser(id);
+
         user.setName(text(data, "name"));
         user.setEmail(text(data, "email"));
         user.setPhone(text(data, "phone"));
         user.setPreferredChannel(text(data, "preferredChannel"));
+
         user.edit();
+
         return toResponse(user);
     }
 
-    // PUT /api/users/{id}/password   body: { oldPassword, newPassword }
+    // PUT /api/users/{id}/password
     @PutMapping("/{id}/password")
-    public Map<String, Object> changePassword(@PathVariable String id, @RequestBody Map<String, Object> data) {
+    public Map<String, Object> changePassword(
+            @PathVariable String id,
+            @RequestBody Map<String, Object> data) {
+
         User user = loadUser(id);
-        if (!user.changePassword(text(data, "oldPassword"), text(data, "newPassword"))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Old password is incorrect");
+
+        if (!user.changePassword(
+                text(data, "oldPassword"),
+                text(data, "newPassword"))) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Old password is incorrect"
+            );
         }
+
         return toResponse(user);
     }
 
@@ -122,46 +199,69 @@ public class UserController {
         loadUser(id).delete();
     }
 
-    // GET /api/users/{id}/notifications   (messages sent to this user by the Observer pattern)
+    // GET /api/users/{id}/notifications
     @GetMapping("/{id}/notifications")
     public List<Map<String, Object>> notifications(@PathVariable String id) {
+
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Document doc : DatabaseConnection.getInstance().select("notifications", Filters.eq("recipientId", id))) {
+
+        for (Document doc : DatabaseConnection.getInstance()
+                .select("notifications", Filters.eq("recipientId", id))) {
+
             Map<String, Object> n = new LinkedHashMap<>();
+
             n.put("content", doc.getString("content"));
             n.put("date", doc.getDate("date"));
             n.put("status", doc.getString("status"));
+
             result.add(n);
         }
+
         Collections.reverse(result);
+
         return result;
     }
 
-    // ===================== helpers =====================
+    // ===================== HELPERS =====================
 
-    /** Empty object of the right subclass for a role. */
+    /** Creates an empty object of the correct User subclass. */
     private static User emptyUser(String role) {
+
         if (role.equals("DONOR")) return new Donor();
         if (role.equals("VOLUNTEER")) return new Volunteer();
         if (role.equals("BENEFICIARY")) return new Beneficiary();
         if (role.equals("ADMIN")) return new Admin();
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown role: " + role);
+
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Unknown role: " + role
+        );
     }
 
-    /** Loads a user by id as the right subclass (the role is read first). */
+    /** Loads a user by ID using the role stored in MongoDB. */
     private static User loadUser(String id) {
-        Document doc = DatabaseConnection.getInstance().selectById("users", id);
+
+        Document doc = DatabaseConnection.getInstance()
+                .selectById("users", id);
+
         if (doc == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "User not found"
+            );
         }
+
         User user = emptyUser(doc.getString("role"));
         user.read(id);
+
         return user;
     }
 
-    /** User -> JSON (never includes the password). */
+    /** Converts User to JSON without exposing the password. */
     private static Map<String, Object> toResponse(User user) {
+
         Map<String, Object> out = new LinkedHashMap<>();
+
         out.put("id", user.getId());
         out.put("role", user.getRole());
         out.put("name", user.getName());
@@ -170,30 +270,45 @@ public class UserController {
         out.put("preferredChannel", user.getPreferredChannel());
 
         if (user instanceof Donor) {
+
             Donor d = (Donor) user;
+
             out.put("donorType", d.getDonorType());
             out.put("totalDonated", d.getTotalDonated());
+
         } else if (user instanceof Volunteer) {
+
             Volunteer v = (Volunteer) user;
+
             out.put("availability", v.getAvailability());
             out.put("totalHours", v.getHours());
+
         } else if (user instanceof Beneficiary) {
+
             Beneficiary b = (Beneficiary) user;
+
             out.put("address", b.getAddress());
             out.put("familySize", b.getFamilySize());
         }
+
         return out;
     }
 
     private static String text(Map<String, Object> data, String key) {
-        Object v = data.get(key);
-        if (v == null || v.toString().trim().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing field: " + key);
+
+        Object value = data.get(key);
+
+        if (value == null || value.toString().trim().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Missing field: " + key
+            );
         }
-        return v.toString().trim();
+
+        return value.toString().trim();
     }
 
-    /** A malformed MongoDB id becomes a clean 400 instead of a 500. */
+    /** Converts malformed MongoDB IDs into HTTP 400 responses. */
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public String invalidId(IllegalArgumentException e) {
