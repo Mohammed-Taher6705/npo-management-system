@@ -1,20 +1,13 @@
 import { request } from '../api'
-import { readAdmin } from './session'
 
-// Calls to the admin backend (part 3: Command + Proxy), all in one place.
-// That part is not merged yet, so these are the names the pages expect:
-//   history: [{ id, executedAt, command, description, executedBy }]
-//   logs:    [{ id, date, adminName, action, allowed }]
-// The proxy has to know who is calling, so every request carries the admin's id.
-function adminRequest(url, options = {}) {
-  const admin = readAdmin()
-  return request(`/admin${url}`, { ...options, headers: { 'X-User-Id': admin ? admin.id : '' } })
-}
-
+// Calls to the admin backend (Command + Proxy), all in one place. AdminController answers with:
+//   history: [{ id, executedAt, command, description, executedBy }]   newest first
+//   logs:    [{ id, date, adminName, action, allowed }]              newest first
+// The proxy knows who is calling from the session cookie, which request() already sends.
 export const adminApi = {
-  history: () => adminRequest('/history'),            // executed commands, newest first
-  undo: () => adminRequest('/undo', { method: 'POST' }), // undo the last command
-  logs: () => adminRequest('/logs'),                  // what the proxy logged
+  history: () => request('/admin/history'),                  // executed commands
+  undo: () => request('/admin/undo', { method: 'POST' }),    // answers with the history entry it undid
+  logs: () => request('/admin/logs'),                        // what the proxy logged
 }
 
 export { notConnected } from './rules'

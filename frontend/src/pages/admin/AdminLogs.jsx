@@ -16,7 +16,7 @@ export default function AdminLogs() {
       <div className="lookup-table">
         <table>
           <caption>Every admin action that went through the proxy</caption>
-          <thead><tr><th>Time</th><th>Admin</th><th>Action</th><th>Result</th></tr></thead>
+          <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Result</th></tr></thead>
           <tbody>
             {logs && logs.map(log => <tr key={log.id}>
               <td>{new Date(log.date).toLocaleString()}</td><td>{log.adminName}</td><td>{log.action}</td>

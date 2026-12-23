@@ -13,12 +13,12 @@ export default function AdminHistory() {
     setBusy(true)
     setMessage(null)
     try {
-      await adminApi.undo()
-      setMessage({ text: 'The last command was undone.' })
-      reload()
+      const undone = await adminApi.undo()
+      setMessage({ text: `Undone: ${undone.description}` })
     } catch (e) {
       setMessage({ error: true, text: e.message })
     } finally {
+      reload()           // a command whose undo failed leaves the history too
       setBusy(false)
     }
   }

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 
 // MVC View: admin login. The check itself is done by UserController (POST /api/users/login).
@@ -8,7 +7,6 @@ export default function LoginPage({ onLogin }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const navigate = useNavigate()
 
   async function submit(event) {
     event.preventDefault()
@@ -16,8 +14,7 @@ export default function LoginPage({ onLogin }) {
     setError(null)
     try {
       const user = await api.post('/users/login', { role: 'ADMIN', email: email.trim(), password })
-      onLogin(user)
-      navigate('/admin')
+      onLogin(user)        // App then moves a logged-in admin from /login to /admin
     } catch (e) {
       setError(e.message)
     } finally {
