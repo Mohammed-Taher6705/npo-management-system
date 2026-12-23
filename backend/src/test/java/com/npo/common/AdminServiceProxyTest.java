@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.mongodb.client.model.Filters;
 import com.npo.beneficiary.BeneficiaryController;
 import com.npo.command.CommandInvoker;
 import com.npo.command.DeleteUser;
@@ -38,6 +39,8 @@ class AdminServiceProxyTest {
 
     @AfterEach
     void cleanUp() {
+        // the second administrator one test registers
+        db.getCollection("users").deleteMany(Filters.eq("email", tag + "-2@test.org"));
         donor.delete();
         admin.delete();
     }
@@ -121,6 +124,23 @@ class AdminServiceProxyTest {
                 () -> new BeneficiaryController().deleteBeneficiary(donor.getId(), requestFrom(admin)));
         assertEquals(404, missing.getStatusCode().value());
         assertEquals("Beneficiary not found", missing.getReason());
+    }
+
+    @Test
+    void onlyAnAdminRegistersAnotherAdmin() {
+        UserController users = new UserController();
+        Map<String, Object> data = Map.of("role", "ADMIN", "name", "Second " + tag,
+                "email", tag + "-2@test.org", "phone", "0100", "password", "secret", "preferredChannel", "EMAIL");
+
+        ResponseStatusException refused = assertThrows(ResponseStatusException.class,
+                () -> users.register(data, requestFrom(donor)));
+        assertEquals(403, refused.getStatusCode().value());
+        assertEquals("Register administrator", newestLog().action());
+        assertFalse(newestLog().allowed());
+
+        String id = (String) users.register(data, requestFrom(admin)).get("id");
+        assertEquals("ADMIN", db.selectById("users", id).getString("role"));
+        assertTrue(newestLog().allowed());
     }
 
     @Test
