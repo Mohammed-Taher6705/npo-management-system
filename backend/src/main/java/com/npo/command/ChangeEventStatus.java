@@ -13,8 +13,19 @@ public class ChangeEventStatus implements Command {
         this.newStatus = newStatus;
     }
 
+    /** The event as execute() saved it. */
+    public Event getEvent() {
+        return event;
+    }
+
     @Override
     public void execute() {
+        // read it again inside the invoker's turn: another request may have saved it meanwhile
+        Event current = new Event().read(event.getId());
+        if (current == null) {
+            throw new IllegalStateException("Event '" + event.getTitle() + "' was deleted");
+        }
+        event = current;
         previousStatus = event.getStatus();
         event.changeStatus(newStatus);
     }

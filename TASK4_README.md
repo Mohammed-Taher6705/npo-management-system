@@ -98,9 +98,9 @@ When no needs exist, the fulfillment rate is zero.
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/donations` | Register a donation through the Facade |
-| GET | `/api/facade/dashboard` | Retrieve dashboard statistics |
-| GET | `/api/facade/impact` | Retrieve the impact report |
-| POST | `/api/distributions` | Create a resource distribution |
+| GET | `/api/facade/dashboard` | Retrieve dashboard statistics (admin only) |
+| GET | `/api/facade/impact` | Retrieve the impact report (admin only) |
+| POST | `/api/distributions` | Create a resource distribution (admin only) |
 | GET | `/api/distributions` | List distribution records |
 | GET | `/api/distributions/{id}` | Retrieve a specific distribution |
 | GET | `/api/distributions/available/{donationId}` | Check available stock |
@@ -241,7 +241,7 @@ The backend runs on `localhost:8080`.
 ## 11. Integration Notes and Limitations
 
 - Existing donation API response structures were preserved.
-- Admin authorization and command-based undo require integration with the admin module.
+- Creating a distribution and reading the reports go through `AdminServiceProxy` (admins only), and a distribution can be undone from the admin command history.
 - Frontend integration must be verified with the frontend team.
 - Distribution synchronization protects operations within the same service instance.
 - Multi-document operations are not fully atomic under the current standalone MongoDB configuration.

@@ -98,12 +98,12 @@ public class VolunteerController {
         return toResponse(t);
     }
 
-    // DELETE /api/tasks/{id}/assign/{volunteerId}
+    // DELETE /api/tasks/{id}/assign/{volunteerId}   (admin only)
     @DeleteMapping("/{id}/assign/{volunteerId}")
-    public Map<String, Object> removeVolunteer(@PathVariable String id, @PathVariable String volunteerId) {
-        VolunteerTask t = loadTask(id);
-        t.removeVolunteer(loadVolunteer(volunteerId));
-        return toResponse(t);
+    public Map<String, Object> removeVolunteer(@PathVariable String id, @PathVariable String volunteerId,
+                                               HttpServletRequest request) {
+        AdminService admin = new AdminServiceProxy(request);      // Protection Proxy
+        return toResponse(admin.removeVolunteer(id, volunteerId));
     }
 
     // GET /api/tasks/{id}/assignees

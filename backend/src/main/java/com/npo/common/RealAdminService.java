@@ -27,7 +27,7 @@ import com.npo.volunteer.VolunteerTask;
 /**
  * Proxy pattern: the RealSubject, which does the admin work.
  * Command pattern: the Client. It builds each command and hands it to the invoker.
- * Not public, so the controllers can only reach it through AdminServiceProxy.
+ * Not public: code outside common can only reach it through AdminServiceProxy.
  */
 class RealAdminService implements AdminService {
 
@@ -42,6 +42,11 @@ class RealAdminService implements AdminService {
     @Override
     public List<Document> getAllUsers() {
         return new Admin().getAllUsers();
+    }
+
+    @Override
+    public void createAdmin(Admin newAdmin) {
+        newAdmin.create();
     }
 
     @Override
@@ -70,8 +75,19 @@ class RealAdminService implements AdminService {
         if (event == null) {
             throw notFound("Event not found");
         }
-        invoker.executeCommand(new ChangeEventStatus(event, status), adminName);
-        return event;
+        ChangeEventStatus command = new ChangeEventStatus(event, status);
+        invoker.executeCommand(command, adminName);
+        return command.getEvent();
+    }
+
+    // not a command: a deleted event cannot be brought back from the history
+    @Override
+    public void deleteEvent(String eventId) {
+        Event event = new Event().read(eventId);
+        if (event == null) {
+            throw notFound("Event not found");
+        }
+        event.delete();
     }
 
     @Override
@@ -84,7 +100,26 @@ class RealAdminService implements AdminService {
         if (doc == null || !"VOLUNTEER".equals(doc.getString("role"))) {
             throw notFound("Volunteer not found");
         }
-        invoker.executeCommand(new AssignVolunteer(task, new Volunteer().read(volunteerId)), adminName);
+        AssignVolunteer command = new AssignVolunteer(task, new Volunteer().read(volunteerId));
+        try {
+            invoker.executeCommand(command, adminName);
+        } catch (IllegalStateException e) {     // already assigned, or unavailable that day
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return command.getTask();
+    }
+
+    @Override
+    public VolunteerTask removeVolunteer(String taskId, String volunteerId) {
+        VolunteerTask task = new VolunteerTask().read(taskId);
+        if (task == null) {
+            throw notFound("Task not found");
+        }
+        Document doc = db.selectById("users", volunteerId);
+        if (doc == null || !"VOLUNTEER".equals(doc.getString("role"))) {
+            throw notFound("Volunteer not found");
+        }
+        task.removeVolunteer(new Volunteer().read(volunteerId));
         return task;
     }
 
@@ -127,7 +162,8 @@ class RealAdminService implements AdminService {
         if ("DONOR".equals(role)) return new Donor();
         if ("VOLUNTEER".equals(role)) return new Volunteer();
         if ("BENEFICIARY".equals(role)) return new Beneficiary();
-        return new Admin();
+        if ("ADMIN".equals(role)) return new Admin();
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown role: " + role);
     }
 
     private static ResponseStatusException notFound(String message) {

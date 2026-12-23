@@ -7,7 +7,6 @@ import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
 import com.npo.beneficiary.Need;
@@ -18,6 +17,7 @@ import com.npo.lookup.NeedCategory;
 import com.npo.ticket.BasicTicket;
 import com.npo.user.Beneficiary;
 import com.npo.user.Donor;
+import com.npo.user.User;
 import com.npo.user.Volunteer;
 import com.npo.volunteer.VolunteerTask;
 
@@ -116,6 +116,31 @@ class AdminCommandsTest {
         assertNull(db.selectById("events", e.getId()));
     }
 
+    @Test
+    void aStatusChangeKeepsWhatWasSavedSinceTheEventWasRead() {
+        Event e = newEventWithTheDonor();
+        try {
+            new Event().read(e.getId()).markAttended(donor.getId());      // e is now out of date
+
+            new ChangeEventStatus(e, "ONGOING").execute();
+            assertTrue(new Event().read(e.getId()).getRegistrations().find(donor.getId()).isAttended());
+        } finally {
+            db.delete("events", e.getId());
+        }
+    }
+
+    @Test
+    void anEventStartedMeanwhileIsNotStartedTwice() {
+        Event e = newEventWithTheDonor();
+        try {
+            new Event().read(e.getId()).changeStatus("ONGOING");
+
+            assertThrows(IllegalStateException.class, () -> new ChangeEventStatus(e, "ONGOING").execute());
+        } finally {
+            db.delete("events", e.getId());
+        }
+    }
+
     // ----- AssignVolunteer -----
 
     private VolunteerTask newTask() {
@@ -160,22 +185,62 @@ class AdminCommandsTest {
         }
     }
 
+    private Volunteer newHelper() {
+        Volunteer other = new Volunteer("Other " + tag, tag + "-o@test.org", "0100", "secret", "EMAIL", "Weekends");
+        other.create();
+        return other;
+    }
+
+    private void remove(Volunteer other) {
+        db.getCollection("notifications").deleteMany(Filters.eq("recipientId", other.getId()));
+        other.delete();
+    }
+
+    @Test
+    void anAssignmentKeepsTheOneMadeSinceTheTaskWasRead() {
+        VolunteerTask t = newTask();
+        Volunteer other = newHelper();
+        try {
+            new VolunteerTask().read(t.getId()).assignVolunteer(other);   // t is now out of date
+
+            new AssignVolunteer(t, volunteer).execute();
+            assertEquals(List.of(other.getId(), volunteer.getId()), volunteersOf(t));
+        } finally {
+            db.delete("volunteerTasks", t.getId());
+            remove(other);
+        }
+    }
+
+    @Test
+    void anAssignmentRemovedSinceIsNotUndone() {
+        VolunteerTask t = newTask();
+        try {
+            AssignVolunteer command = new AssignVolunteer(t, volunteer);
+            command.execute();
+            new VolunteerTask().read(t.getId()).removeVolunteer(volunteer);
+
+            IllegalStateException e = assertThrows(IllegalStateException.class, command::undo);
+            assertEquals("Helper " + tag + " is no longer assigned to task '" + tag
+                    + "', so this cannot be undone", e.getMessage());
+        } finally {
+            db.delete("volunteerTasks", t.getId());
+        }
+    }
+
     @Test
     void assigningRefusesWithTheSameAnswersAsBefore() {
         VolunteerTask t = newTask();
         try {
             new AssignVolunteer(t, volunteer).execute();
-            ResponseStatusException twice = assertThrows(ResponseStatusException.class,
+            IllegalStateException twice = assertThrows(IllegalStateException.class,
                     () -> new AssignVolunteer(t, volunteer).execute());
-            assertEquals(400, twice.getStatusCode().value());
-            assertEquals("Volunteer already assigned to this task", twice.getReason());
+            assertEquals("Volunteer already assigned to this task", twice.getMessage());
 
             new VolunteerTask().read(t.getId()).removeVolunteer(volunteer);
             volunteer.addUnavailableDate(t.getDate());
-            ResponseStatusException busy = assertThrows(ResponseStatusException.class,
+            IllegalStateException busy = assertThrows(IllegalStateException.class,
                     () -> new AssignVolunteer(new VolunteerTask().read(t.getId()), volunteer).execute());
-            assertEquals(400, busy.getStatusCode().value());
-            assertEquals("Volunteer is unavailable on the task's date", busy.getReason());
+            assertEquals("Volunteer is unavailable on the task's date", busy.getMessage());
         } finally {
             db.delete("volunteerTasks", t.getId());
         }
@@ -237,6 +302,119 @@ class AdminCommandsTest {
         } finally {
             newcomer.delete();
         }
+    }
+
+    private List<String> attendeeIds(Event e) {
+        return new Event().read(e.getId()).getAttendees().stream().map(User::getId).toList();
+    }
+
+    private List<String> waitingIds(Event e) {
+        return new Event().read(e.getId()).getWaitingList().stream().map(User::getId).toList();
+    }
+
+    /** Starting the event and taking it back saves it twice, without anyone whose account is gone. */
+    private void startAndUndo(Event e) {
+        ChangeEventStatus start = new ChangeEventStatus(new Event().read(e.getId()), "ONGOING");
+        start.execute();
+        start.undo();
+    }
+
+    @Test
+    void undoingADeleteRightAwayDoesNotRegisterTheUserTwice() {
+        Event e = newEventWithTheDonor();
+        try {
+            DeleteUser delete = new DeleteUser(donor);
+            delete.execute();
+
+            delete.undo();
+            assertEquals(List.of(donor.getId()), attendeeIds(e));
+        } finally {
+            db.delete("events", e.getId());
+        }
+    }
+
+    @Test
+    void undoingADeleteBringsBackTheRegistrationLostWhenTheEventWasSaved() {
+        Event e = newEventWithTheDonor();
+        try {
+            DeleteUser delete = new DeleteUser(donor);
+            delete.execute();
+            startAndUndo(e);
+
+            delete.undo();
+            assertEquals(List.of(donor.getId()), attendeeIds(e));
+        } finally {
+            db.delete("events", e.getId());
+        }
+    }
+
+    @Test
+    void undoingADeleteBringsBackThePlaceOnTheWaitingList() {
+        Event e = new Event(tag, "WORKSHOP", new Date(), "Cairo", 1);
+        e.create();
+        try {
+            e.register(volunteer, new BasicTicket(100, "Basic ticket"));
+            e.joinWaitingList(donor, new BasicTicket(100, "Basic ticket"));
+            DeleteUser delete = new DeleteUser(donor);
+            delete.execute();
+            startAndUndo(e);
+
+            delete.undo();
+            assertEquals(List.of(volunteer.getId()), attendeeIds(e));
+            assertEquals(List.of(donor.getId()), waitingIds(e));
+        } finally {
+            db.delete("events", e.getId());
+        }
+    }
+
+    @Test
+    void aSeatTakenSinceTheDeleteIsNotGivenAwayTwice() {
+        Event e = new Event(tag, "WORKSHOP", new Date(), "Cairo", 1);
+        e.create();
+        try {
+            e.register(donor, new BasicTicket(100, "Basic ticket"));
+            DeleteUser delete = new DeleteUser(donor);
+            delete.execute();
+            new Event().read(e.getId()).register(volunteer, new BasicTicket(100, "Basic ticket"));
+
+            delete.undo();
+            assertEquals(List.of(volunteer.getId()), attendeeIds(e));
+            assertEquals(List.of(donor.getId()), waitingIds(e));
+        } finally {
+            db.delete("events", e.getId());
+        }
+    }
+
+    @Test
+    void undoingADeleteBringsBackTheTaskAssignment() {
+        VolunteerTask t = newTask();
+        Volunteer other = newHelper();
+        try {
+            new AssignVolunteer(t, volunteer).execute();
+            DeleteUser delete = new DeleteUser(volunteer);
+            delete.execute();
+            AssignVolunteer assignOther = new AssignVolunteer(new VolunteerTask().read(t.getId()), other);
+            assignOther.execute();        // saves the task without the deleted account
+            assignOther.undo();
+
+            delete.undo();
+            assertEquals(List.of(volunteer.getId()), volunteersOf(t));
+        } finally {
+            db.delete("volunteerTasks", t.getId());
+            remove(other);
+        }
+    }
+
+    // an undo that stopped half way (the database did not answer) can be run again
+    @Test
+    void aHalfFinishedRestoreCanBeRunAgain() {
+        Document before = db.selectById("users", donor.getId());
+        DeleteUser command = new DeleteUser(donor);
+        command.execute();
+        db.getCollection("users").insertOne(new Document(before));
+
+        command.undo();
+        assertEquals(before, db.selectById("users", donor.getId()));
     }
 
     // ----- DistributeResource -----

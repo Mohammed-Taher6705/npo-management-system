@@ -6,7 +6,7 @@ A walk through the whole system, one module at a time, to show that every patter
 1. Start MongoDB, the backend (`cd backend`, `mvn spring-boot:run`) and the frontend (`cd frontend`, `npm run dev`).
 2. Open http://localhost:5173/health. It must show `Backend: UP | MongoDB: UP`.
 3. On an empty database run `node seed/seed.mjs`. It prints the dashboard numbers and the admin login (`admin@npo.org` / `demo1234`).
-4. Automated tests: `mvn test` in `backend` (100 tests) and `npm test` in `frontend` (11 tests). On JDK 25 use `mvn test -DargLine="-Dnet.bytebuddy.experimental=true"`, or Mockito cannot mock.
+4. Automated tests: `mvn test` in `backend` (115 tests) and `npm test` in `frontend` (11 tests). On JDK 25 use `mvn test -DargLine="-Dnet.bytebuddy.experimental=true"`, or Mockito cannot mock.
 
 The expected results below are for freshly seeded data, with the steps done in order.
 
@@ -23,7 +23,7 @@ The Events, Donations, Volunteers and Beneficiaries pages send a guest to the lo
 | # | Step | Expected |
 |---|---|---|
 | 4 | Events page, open "Charity gala" | Status UPCOMING. Two attendees: Omar Hassan with "Basic ticket + VIP + Vegetarian meal" at 350, Laila Samir with "Basic ticket" at 100 |
-| 5 | Change the gala's status | Only ONGOING and CANCELLED are offered. COMPLETED is refused for an upcoming event ("has not started yet") |
+| 5 | Look at the gala's status buttons (do not press one yet, step 23 starts the gala) | Only "Start" (ONGOING) and "Cancel event" (CANCELLED) are offered. The backend refuses to complete an upcoming event ("has not started yet") |
 | 6 | Send a reminder for the gala | Saved as SENT with 2 recipients, and both attendees get a notification |
 | 7 | Open "First aid workshop" (1 seat) | Karim Adel is registered, Laila Samir is on the waiting list |
 | 8 | Cancel Karim's registration | Laila moves from the waiting list to the attendees automatically and is notified |

@@ -2,6 +2,7 @@ package com.npo.common;
 
 import java.util.Map;
 
+import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -124,6 +125,33 @@ class AdminServiceProxyTest {
                 () -> new BeneficiaryController().deleteBeneficiary(donor.getId(), requestFrom(admin)));
         assertEquals(404, missing.getStatusCode().value());
         assertEquals("Beneficiary not found", missing.getReason());
+    }
+
+    @Test
+    void anAccountWithAnUnknownRoleIsNotTreatedAsAnAdmin() {
+        String id = db.insert("users", new Document("role", "GUEST").append("name", tag));
+        try {
+            ResponseStatusException refused = assertThrows(ResponseStatusException.class,
+                    () -> new AdminServiceProxy(requestFrom(admin)).deleteUser(id));
+            assertEquals(400, refused.getStatusCode().value());
+            assertEquals("Unknown role: GUEST", refused.getReason());
+            assertNotNull(db.selectById("users", id));
+        } finally {
+            db.delete("users", id);
+        }
+    }
+
+    @Test
+    void theProxyCreatesAnAdminOnlyForAnAdmin() {
+        Admin second = new Admin("Second " + tag, tag + "-2@test.org", "0100", "secret", "EMAIL");
+
+        assertThrows(ResponseStatusException.class,
+                () -> new AdminServiceProxy(requestFrom(donor)).createAdmin(second));
+        assertNull(second.getId());                                 // never forwarded
+
+        new AdminServiceProxy(requestFrom(admin)).createAdmin(second);
+        assertEquals("ADMIN", db.selectById("users", second.getId()).getString("role"));
+        assertEquals("Register administrator", newestLog().action());
     }
 
     @Test

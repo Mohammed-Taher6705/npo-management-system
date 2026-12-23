@@ -54,10 +54,8 @@ public class UserController {
 
         // Only an administrator can create another one. The very first administrator
         // is the exception: an empty system has nobody who could create it.
-        if (role.equals("ADMIN") && !DatabaseConnection.getInstance()
-                .select("users", Filters.eq("role", "ADMIN")).isEmpty()) {
-            new AdminServiceProxy(request).authorizeAdmin("Register administrator");
-        }
+        boolean needsAdmin = role.equals("ADMIN") && !DatabaseConnection.getInstance()
+                .select("users", Filters.eq("role", "ADMIN")).isEmpty();
 
         if (!DatabaseConnection.getInstance()
                 .select("users", Filters.eq("email", email)).isEmpty()) {
@@ -96,7 +94,12 @@ public class UserController {
             );
         }
 
-        user.create();
+        if (needsAdmin) {
+            AdminService admin = new AdminServiceProxy(request);   // Protection Proxy
+            admin.createAdmin((Admin) user);
+        } else {
+            user.create();
+        }
         return toResponse(user);
     }
 

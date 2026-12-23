@@ -15,6 +15,7 @@ import com.npo.distribution.Distribution;
 import com.npo.distribution.DistributionService;
 import com.npo.event.Event;
 import com.npo.facade.NpoFacade;
+import com.npo.user.Admin;
 import com.npo.volunteer.VolunteerTask;
 
 /**
@@ -36,72 +37,99 @@ public class AdminServiceProxy implements AdminService {
 
     @Override
     public List<Document> getAllUsers() {
-        return checkAccess("View all users").getAllUsers();
+        checkAccess("View all users");
+        return realService.getAllUsers();
+    }
+
+    @Override
+    public void createAdmin(Admin newAdmin) {
+        checkAccess("Register administrator");
+        realService.createAdmin(newAdmin);
     }
 
     @Override
     public void deleteUser(String userId) {
-        checkAccess("Delete user").deleteUser(userId);
+        checkAccess("Delete user");
+        realService.deleteUser(userId);
     }
 
     @Override
     public void deleteBeneficiary(String beneficiaryId) {
-        checkAccess("Delete beneficiary").deleteBeneficiary(beneficiaryId);
+        checkAccess("Delete beneficiary");
+        realService.deleteBeneficiary(beneficiaryId);
     }
 
     @Override
     public Event changeEventStatus(String eventId, String status) {
-        return checkAccess("Change event status").changeEventStatus(eventId, status);
+        checkAccess("Change event status");
+        return realService.changeEventStatus(eventId, status);
+    }
+
+    @Override
+    public void deleteEvent(String eventId) {
+        checkAccess("Delete event");
+        realService.deleteEvent(eventId);
     }
 
     @Override
     public VolunteerTask assignVolunteer(String taskId, String volunteerId) {
-        return checkAccess("Assign volunteer").assignVolunteer(taskId, volunteerId);
+        checkAccess("Assign volunteer");
+        return realService.assignVolunteer(taskId, volunteerId);
+    }
+
+    @Override
+    public VolunteerTask removeVolunteer(String taskId, String volunteerId) {
+        checkAccess("Remove volunteer");
+        return realService.removeVolunteer(taskId, volunteerId);
     }
 
     @Override
     public Distribution distribute(DistributionService distributions, String beneficiaryId, String needId,
                                    String donationId, int quantity) {
-        return checkAccess("Distribute donation")
-                .distribute(distributions, beneficiaryId, needId, donationId, quantity);
+        checkAccess("Distribute donation");
+        return realService.distribute(distributions, beneficiaryId, needId, donationId, quantity);
     }
 
     @Override
     public Map<String, Object> getDashboardStats(NpoFacade facade) {
-        return checkAccess("View dashboard").getDashboardStats(facade);
+        checkAccess("View dashboard");
+        return realService.getDashboardStats(facade);
     }
 
     @Override
     public Map<String, Object> getImpactReport(NpoFacade facade) {
-        return checkAccess("View impact report").getImpactReport(facade);
+        checkAccess("View impact report");
+        return realService.getImpactReport(facade);
     }
 
     @Override
     public List<HistoryEntry> getHistory() {
-        return checkAccess("View command history").getHistory();
+        checkAccess("View command history");
+        return realService.getHistory();
     }
 
     @Override
     public HistoryEntry undoLastCommand() {
-        return checkAccess("Undo last command").undoLastCommand();
+        checkAccess("Undo last command");
+        return realService.undoLastCommand();
     }
 
     @Override
     public List<AccessLog.Entry> getLogs() {
-        return checkAccess("View admin logs").getLogs();
+        checkAccess("View admin logs");
+        return realService.getLogs();
     }
 
-    /** The real service is only handed out after the check passes. */
-    private AdminService checkAccess(String action) {
+    /** Lets the call go on only for an administrator. The real service is created on the first allowed call. */
+    private void checkAccess(String action) {
         String adminName = authorizeAdmin(action);
         if (realService == null) {
             realService = new RealAdminService(adminName);
         }
-        return realService;
     }
 
-    /** The check on its own. Returns the administrator's name. */
-    public String authorizeAdmin(String action) {
+    /** The check itself. Returns the administrator's name. */
+    private String authorizeAdmin(String action) {
 
         // Check whether the user has an existing login session.
         HttpSession session = request.getSession(false);

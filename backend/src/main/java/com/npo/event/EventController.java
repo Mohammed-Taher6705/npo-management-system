@@ -46,7 +46,7 @@ import com.npo.user.Volunteer;
  * Observer: register / changeStatus on Event notify the attendees.
  * State: status changes go through the event's current EventState (invalid moves -> 409).
  * Iterator: registrations are read with IIterator.
- * Proxy + Command: only an admin changes a status, and the change can be undone.
+ * Proxy + Command: only an admin changes a status or deletes an event; a status change can be undone.
  */
 @RestController
 @RequestMapping("/api/events")
@@ -90,11 +90,12 @@ public class EventController {
         return toResponse(e);
     }
 
-    // DELETE /api/events/{id}   (attendees are notified that it was cancelled)
+    // DELETE /api/events/{id}   (admin only; attendees are notified that it was cancelled)
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteEvent(@PathVariable String id) {
-        loadEvent(id).delete();
+    public void deleteEvent(@PathVariable String id, HttpServletRequest request) {
+        AdminService admin = new AdminServiceProxy(request);      // Protection Proxy
+        admin.deleteEvent(id);
     }
 
     // POST /api/events/{id}/register   body: { userId, vip: true/false, mealType: "Vegetarian" or "" }

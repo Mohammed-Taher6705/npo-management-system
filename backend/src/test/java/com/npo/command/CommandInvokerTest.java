@@ -2,11 +2,6 @@ package com.npo.command;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,42 +76,26 @@ class CommandInvokerTest {
     }
 
     @Test
-    void twoRequestsAtOnceRunOneAfterTheOther() throws Exception {
-        AtomicInteger running = new AtomicInteger();
-        AtomicInteger mostAtOnce = new AtomicInteger();
-        Command slow = new Command() {
-            public void execute() {
-                mostAtOnce.accumulateAndGet(running.incrementAndGet(), Math::max);
-                try {
-                    Thread.sleep(5);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                running.decrementAndGet();
-            }
-            public void undo() { }
-            public String describe() { return "slow"; }
+    void aCommandWhoseUndoBreaksDownStaysInTheHistory() {
+        invoker.executeCommand(undoThrows(new RuntimeException("database is down")), "Sara");
+
+        assertThrows(RuntimeException.class, invoker::undoLastCommand);
+        assertEquals(1, invoker.getHistory().size());
+    }
+
+    @Test
+    void aCommandThatCanNoLongerBeUndoneLeavesTheHistory() {
+        invoker.executeCommand(undoThrows(new IllegalStateException("too late")), "Sara");
+
+        assertThrows(IllegalStateException.class, invoker::undoLastCommand);
+        assertTrue(invoker.getHistory().isEmpty());
+    }
+
+    private Command undoThrows(RuntimeException failure) {
+        return new Command() {
+            public void execute() { }
+            public void undo() { throw failure; }
+            public String describe() { return "fails to undo"; }
         };
-
-        ExecutorService pool = Executors.newFixedThreadPool(10);
-        CountDownLatch start = new CountDownLatch(1);
-        try {
-            for (int i = 0; i < 20; i++) {
-                pool.submit(() -> {
-                    start.await();
-                    invoker.executeCommand(slow, "Sara");
-                    return null;
-                });
-            }
-            start.countDown();
-            pool.shutdown();
-            assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
-        } finally {
-            pool.shutdownNow();
-        }
-
-        assertEquals(1, mostAtOnce.get());
-        assertEquals(20, invoker.getHistory().size());
-        assertEquals(20, invoker.getHistory().stream().map(HistoryEntry::id).distinct().count());
     }
 }

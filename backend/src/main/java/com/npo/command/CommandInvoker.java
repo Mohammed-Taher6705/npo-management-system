@@ -43,7 +43,14 @@ public class CommandInvoker {
             throw new IllegalStateException("Nothing to undo");
         }
         HistoryEntry entry = history.pop();
-        entry.command().undo();
+        try {
+            entry.command().undo();
+        } catch (IllegalStateException e) {
+            throw e;                    // it can never be undone, so it leaves the history
+        } catch (RuntimeException e) {
+            history.push(entry);        // e.g. the database did not answer: it can be tried again
+            throw e;
+        }
         return entry;
     }
 

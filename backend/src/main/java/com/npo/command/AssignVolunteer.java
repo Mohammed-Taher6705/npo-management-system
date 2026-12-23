@@ -1,8 +1,5 @@
 package com.npo.command;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
 import com.npo.volunteer.VolunteerTask;
 import com.npo.user.Volunteer;
 
@@ -16,19 +13,27 @@ public class AssignVolunteer implements Command {
         this.volunteer = volunteer;
     }
 
+    /** The task as execute() saved it. */
+    public VolunteerTask getTask() {
+        return task;
+    }
+
     @Override
     public void execute() {
 
-        for (Volunteer v : task.getAssignees()) {
-            if (v.getId().equals(volunteer.getId())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Volunteer already assigned to this task");
-            }
+        // read it again inside the invoker's turn: another request may have saved it meanwhile
+        VolunteerTask current = new VolunteerTask().read(task.getId());
+        if (current == null) {
+            throw new IllegalStateException("Task '" + task.getTitle() + "' was deleted");
+        }
+        task = current;
+
+        if (isAssignedTo(task)) {
+            throw new IllegalStateException("Volunteer already assigned to this task");
         }
 
         if (!task.assignVolunteer(volunteer)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Volunteer is unavailable on the task's date");
+            throw new IllegalStateException("Volunteer is unavailable on the task's date");
         }
     }
 
@@ -40,7 +45,20 @@ public class AssignVolunteer implements Command {
         if (current == null) {
             throw new IllegalStateException("Task '" + task.getTitle() + "' was deleted, so this cannot be undone");
         }
+        if (!isAssignedTo(current)) {
+            throw new IllegalStateException(volunteer.getName() + " is no longer assigned to task '"
+                    + task.getTitle() + "', so this cannot be undone");
+        }
         current.removeVolunteer(volunteer);
+    }
+
+    private boolean isAssignedTo(VolunteerTask t) {
+        for (Volunteer v : t.getAssignees()) {
+            if (v.getId().equals(volunteer.getId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

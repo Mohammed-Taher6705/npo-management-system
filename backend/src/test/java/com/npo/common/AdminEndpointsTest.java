@@ -152,6 +152,53 @@ class AdminEndpointsTest {
         }
     }
 
+    // deleting an event cancels it, so it needs the same login as changing its status
+    @Test
+    void onlyAnAdminDeletesAnEvent() throws Exception {
+        Event e = new Event(tag, "WORKSHOP", new Date(), "Cairo", 5);
+        e.create();
+        String url = "/api/events/" + e.getId();
+        try {
+            mockMvc.perform(delete(url))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(delete(url).sessionAttr("userId", donor.getId()))
+                    .andExpect(status().isForbidden());
+            assertNotNull(db.selectById("events", e.getId()));
+
+            mockMvc.perform(delete(url).sessionAttr("userId", admin.getId()))
+                    .andExpect(status().isNoContent());
+            assertNull(db.selectById("events", e.getId()));
+            mockMvc.perform(delete(url).sessionAttr("userId", admin.getId()))
+                    .andExpect(status().isNotFound())
+                    .andExpect(status().reason("Event not found"));
+            assertTrue(invoker.getHistory().isEmpty());             // a delete cannot be undone
+        } finally {
+            db.delete("events", e.getId());
+        }
+    }
+
+    @Test
+    void onlyAnAdminRemovesAVolunteerFromATask() throws Exception {
+        VolunteerTask t = new VolunteerTask(tag, new Date(), "Cairo");
+        t.create();
+        t.assignVolunteer(volunteer);
+        String url = "/api/tasks/" + t.getId() + "/assign/" + volunteer.getId();
+        try {
+            mockMvc.perform(delete(url))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(delete(url).sessionAttr("userId", donor.getId()))
+                    .andExpect(status().isForbidden());
+            assertEquals(1, new VolunteerTask().read(t.getId()).getAssignees().size());
+
+            mockMvc.perform(delete(url).sessionAttr("userId", admin.getId()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignees").isEmpty());
+            assertTrue(new VolunteerTask().read(t.getId()).getAssignees().isEmpty());
+        } finally {
+            db.delete("volunteerTasks", t.getId());
+        }
+    }
+
     @Test
     void onlyAnAdminDistributesADonation() throws Exception {
         String needId = db.insert("needs", new Document("status", "OPEN").append("priority", "LOW"));
@@ -208,6 +255,8 @@ class AdminEndpointsTest {
         for (MockHttpServletRequestBuilder request : List.of(
                 put("/api/events/1/status").contentType(MediaType.APPLICATION_JSON).content("{}"),
                 post("/api/tasks/1/assign").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                delete("/api/tasks/1/assign/1"),
+                delete("/api/events/1"),
                 post("/api/distributions").contentType(MediaType.APPLICATION_JSON).content("{}"),
                 get("/api/facade/dashboard"),
                 get("/api/admin/history"))) {
