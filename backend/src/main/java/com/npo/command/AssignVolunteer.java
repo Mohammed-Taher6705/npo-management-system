@@ -1,5 +1,7 @@
-
 package com.npo.command;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.npo.volunteer.VolunteerTask;
 import com.npo.user.Volunteer;
@@ -19,17 +21,30 @@ public class AssignVolunteer implements Command {
 
         for (Volunteer v : task.getAssignees()) {
             if (v.getId().equals(volunteer.getId())) {
-                throw new IllegalStateException("Volunteer already assigned");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Volunteer already assigned to this task");
             }
         }
 
         if (!task.assignVolunteer(volunteer)) {
-            throw new IllegalStateException("Volunteer is unavailable");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Volunteer is unavailable on the task's date");
         }
     }
 
     @Override
     public void undo() {
-        task.removeVolunteer(volunteer);
+        // read the task again, so later changes to its date or place are kept
+        VolunteerTask current = new VolunteerTask().read(task.getId());
+
+        if (current == null) {
+            throw new IllegalStateException("Task '" + task.getTitle() + "' was deleted, so this cannot be undone");
+        }
+        current.removeVolunteer(volunteer);
+    }
+
+    @Override
+    public String describe() {
+        return "Assigned " + volunteer.getName() + " to task '" + task.getTitle() + "'";
     }
 }

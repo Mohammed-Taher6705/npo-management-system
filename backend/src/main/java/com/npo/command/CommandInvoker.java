@@ -1,24 +1,60 @@
 package com.npo.command;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 import java.util.Stack;
 
+/**
+ * Command pattern: the Invoker. It runs commands, keeps them in a history and undoes the newest one.
+ * Singleton, like DatabaseConnection: the whole application shares one history.
+ */
 public class CommandInvoker {
 
-    private Stack<Command> history = new Stack<>();
+    private static volatile CommandInvoker instance;
 
-    public void executeCommand(Command command) {
-        command.execute();
-        history.push(command);
+    private Stack<HistoryEntry> history = new Stack<>();   // lives in memory: empty after a restart
+    private int lastId = 0;
+
+    private CommandInvoker() {
     }
 
-    public void undoLastCommand() {
-        if (!history.isEmpty()) {
-            Command command = history.pop();
-            command.undo();
+    public static CommandInvoker getInstance() {
+        if (instance == null) {
+            synchronized (CommandInvoker.class) {
+                if (instance == null) {
+                    instance = new CommandInvoker();
+                }
+            }
         }
+        return instance;
     }
 
-    public Stack<Command> getHistory() {
-        return history;
+    // synchronized: two requests at the same moment take turns
+    public synchronized void executeCommand(Command command, String executedBy) {
+        command.execute();                      // a command that fails throws here and is not recorded
+        history.push(new HistoryEntry(String.valueOf(++lastId), new Date(), command,
+                command.describe(), executedBy));
+    }
+
+    public synchronized HistoryEntry undoLastCommand() {
+        if (history.isEmpty()) {
+            throw new IllegalStateException("Nothing to undo");
+        }
+        HistoryEntry entry = history.pop();
+        entry.command().undo();
+        return entry;
+    }
+
+    /** Newest first. */
+    public synchronized List<HistoryEntry> getHistory() {
+        List<HistoryEntry> newestFirst = new ArrayList<>(history);
+        Collections.reverse(newestFirst);
+        return newestFirst;
+    }
+
+    public synchronized void clearHistory() {
+        history.clear();
     }
 }

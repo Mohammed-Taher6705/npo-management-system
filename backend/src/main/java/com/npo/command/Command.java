@@ -6,4 +6,7 @@ public interface Command {
 
     void undo();
 
+    /** One line for the history table. */
+    String describe();
+
 }

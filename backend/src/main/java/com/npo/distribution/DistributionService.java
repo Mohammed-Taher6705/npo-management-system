@@ -137,6 +137,19 @@ public class DistributionService {
         return distribution;
     }
 
+    /** Reverses distribute(): the record goes (so the stock comes back) and the need is open again. */
+    public synchronized void cancel(String distributionId) {
+
+        Distribution distribution = new Distribution().read(distributionId);
+
+        if (distribution == null) {
+            throw new IllegalStateException("The distribution no longer exists");
+        }
+
+        db.delete("distributions", distributionId);
+        db.update("needs", distribution.getNeedId(), new Document("status", "OPEN"));
+    }
+
     public long getAvailableQuantity(String donationId) {
 
         donationId = normalizeId(donationId);
