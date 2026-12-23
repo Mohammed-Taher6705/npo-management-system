@@ -34,7 +34,7 @@ import com.npo.user.Beneficiary;
  */
 @RestController
 @RequestMapping("/api/beneficiaries")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class BeneficiaryController {
 
     // POST /api/beneficiaries

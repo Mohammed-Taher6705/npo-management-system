@@ -4,12 +4,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
+import java.util.Map;
 
 import org.bson.Document;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.npo.command.HistoryEntry;
+import com.npo.distribution.Distribution;
+import com.npo.distribution.DistributionService;
+import com.npo.event.Event;
+import com.npo.facade.NpoFacade;
+import com.npo.volunteer.VolunteerTask;
 
 /**
  * Protection Proxy:
@@ -41,6 +47,33 @@ public class AdminServiceProxy implements AdminService {
     @Override
     public void deleteBeneficiary(String beneficiaryId) {
         checkAccess("Delete beneficiary").deleteBeneficiary(beneficiaryId);
+    }
+
+    @Override
+    public Event changeEventStatus(String eventId, String status) {
+        return checkAccess("Change event status").changeEventStatus(eventId, status);
+    }
+
+    @Override
+    public VolunteerTask assignVolunteer(String taskId, String volunteerId) {
+        return checkAccess("Assign volunteer").assignVolunteer(taskId, volunteerId);
+    }
+
+    @Override
+    public Distribution distribute(DistributionService distributions, String beneficiaryId, String needId,
+                                   String donationId, int quantity) {
+        return checkAccess("Distribute donation")
+                .distribute(distributions, beneficiaryId, needId, donationId, quantity);
+    }
+
+    @Override
+    public Map<String, Object> getDashboardStats(NpoFacade facade) {
+        return checkAccess("View dashboard").getDashboardStats(facade);
+    }
+
+    @Override
+    public Map<String, Object> getImpactReport(NpoFacade facade) {
+        return checkAccess("View impact report").getImpactReport(facade);
     }
 
     @Override

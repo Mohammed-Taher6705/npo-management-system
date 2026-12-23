@@ -1,19 +1,28 @@
 package com.npo.common;
 
 import java.util.List;
+import java.util.Map;
 
 import org.bson.Document;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.npo.command.AssignVolunteer;
+import com.npo.command.ChangeEventStatus;
 import com.npo.command.CommandInvoker;
 import com.npo.command.DeleteUser;
+import com.npo.command.DistributeResource;
 import com.npo.command.HistoryEntry;
+import com.npo.distribution.Distribution;
+import com.npo.distribution.DistributionService;
+import com.npo.event.Event;
+import com.npo.facade.NpoFacade;
 import com.npo.user.Admin;
 import com.npo.user.Beneficiary;
 import com.npo.user.Donor;
 import com.npo.user.User;
 import com.npo.user.Volunteer;
+import com.npo.volunteer.VolunteerTask;
 
 /**
  * Proxy pattern: the RealSubject, which does the admin work.
@@ -53,6 +62,50 @@ class RealAdminService implements AdminService {
             throw notFound("Beneficiary not found");
         }
         invoker.executeCommand(new DeleteUser(new Beneficiary().read(beneficiaryId)), adminName);
+    }
+
+    @Override
+    public Event changeEventStatus(String eventId, String status) {
+        Event event = new Event().read(eventId);
+        if (event == null) {
+            throw notFound("Event not found");
+        }
+        invoker.executeCommand(new ChangeEventStatus(event, status), adminName);
+        return event;
+    }
+
+    @Override
+    public VolunteerTask assignVolunteer(String taskId, String volunteerId) {
+        VolunteerTask task = new VolunteerTask().read(taskId);
+        if (task == null) {
+            throw notFound("Task not found");
+        }
+        Document doc = db.selectById("users", volunteerId);
+        if (doc == null || !"VOLUNTEER".equals(doc.getString("role"))) {
+            throw notFound("Volunteer not found");
+        }
+        invoker.executeCommand(new AssignVolunteer(task, new Volunteer().read(volunteerId)), adminName);
+        return task;
+    }
+
+    @Override
+    public Distribution distribute(DistributionService distributions, String beneficiaryId, String needId,
+                                   String donationId, int quantity) {
+        DistributeResource command =
+                new DistributeResource(distributions, beneficiaryId, needId, donationId, quantity);
+        invoker.executeCommand(command, adminName);
+        return command.getDistribution();
+    }
+
+    // reading changes nothing, so the two reports need no command
+    @Override
+    public Map<String, Object> getDashboardStats(NpoFacade facade) {
+        return facade.getDashboardStats();
+    }
+
+    @Override
+    public Map<String, Object> getImpactReport(NpoFacade facade) {
+        return facade.getImpactReport();
     }
 
     @Override

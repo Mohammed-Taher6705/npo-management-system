@@ -1,5 +1,6 @@
 package com.npo.event;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -25,6 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
+import com.npo.common.AdminService;
+import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 import com.npo.common.IIterator;
 import com.npo.ticket.BasicTicket;
@@ -43,10 +46,11 @@ import com.npo.user.Volunteer;
  * Observer: register / changeStatus on Event notify the attendees.
  * State: status changes go through the event's current EventState (invalid moves -> 409).
  * Iterator: registrations are read with IIterator.
+ * Proxy + Command: only an admin changes a status, and the change can be undone.
  */
 @RestController
 @RequestMapping("/api/events")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class EventController {
 
     private static final double BASE_PRICE = 100;     // price of a basic ticket
@@ -127,16 +131,17 @@ public class EventController {
         return toResponse(e);
     }
 
-    // PUT /api/events/{id}/status   body: { status }   (all attendees are notified)
+    // PUT /api/events/{id}/status   body: { status }   (admin only; all attendees are notified)
     @PutMapping("/{id}/status")
-    public Map<String, Object> changeStatus(@PathVariable String id, @RequestBody Map<String, Object> data) {
+    public Map<String, Object> changeStatus(@PathVariable String id, @RequestBody Map<String, Object> data,
+                                            HttpServletRequest request) {
         String status = text(data, "status");
         if (!status.equals("UPCOMING") && !status.equals("ONGOING")
                 && !status.equals("COMPLETED") && !status.equals("CANCELLED")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown status: " + status);
         }
-        Event e = loadEvent(id);
-        e.changeStatus(status);                                   // State: may throw IllegalStateException
+        AdminService admin = new AdminServiceProxy(request);      // Protection Proxy
+        Event e = admin.changeEventStatus(id, status);            // State: may throw IllegalStateException
         return toResponse(e);
     }
 

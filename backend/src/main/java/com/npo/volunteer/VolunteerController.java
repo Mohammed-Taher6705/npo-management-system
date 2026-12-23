@@ -1,5 +1,6 @@
 package com.npo.volunteer;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -24,6 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
+import com.npo.common.AdminService;
+import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 import com.npo.document.DocumentGenerator;
 import com.npo.document.VolunteerCertificate;
@@ -36,7 +39,7 @@ import com.npo.user.Volunteer;
  */
 @RestController
 @RequestMapping("/api/tasks")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class VolunteerController {
 
     // POST /api/tasks   body: { title, date: "2026-12-01", location }
@@ -86,18 +89,13 @@ public class VolunteerController {
         loadTask(id).delete();
     }
 
-    // POST /api/tasks/{id}/assign   body: { volunteerId }
+    // POST /api/tasks/{id}/assign   body: { volunteerId }   (admin only)
     @PostMapping("/{id}/assign")
-    public Map<String, Object> assignVolunteer(@PathVariable String id, @RequestBody Map<String, Object> data) {
-        VolunteerTask t = loadTask(id);
-        Volunteer v = loadVolunteer(text(data, "volunteerId"));
-        if (isAssigned(t, v.getId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Volunteer already assigned to this task");
-        }
-        if (!t.assignVolunteer(v)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Volunteer is unavailable on the task's date");
-        }
-            return toResponse(t);
+    public Map<String, Object> assignVolunteer(@PathVariable String id, @RequestBody Map<String, Object> data,
+                                               HttpServletRequest request) {
+        AdminService admin = new AdminServiceProxy(request);      // Protection Proxy, then Command
+        VolunteerTask t = admin.assignVolunteer(id, text(data, "volunteerId"));
+        return toResponse(t);
     }
 
     // DELETE /api/tasks/{id}/assign/{volunteerId}
