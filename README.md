@@ -33,12 +33,13 @@ A management system for a non-profit organization: donations, volunteers, events
 4. Demo data (optional): with the backend running, `node seed/seed.mjs` adds users of every role, events,
    donations, needs and one distribution through the REST API. Admin login: `admin@npo.org` / `demo1234`.
 5. Tests: `cd backend` then `mvn test` (MongoDB must be running), and `cd frontend` then `npm test`.
+   On JDK 25 the backend tests need one more argument, see step 4 of `PHASE2-CHECKLIST.md`.
 6. Full walk-through of every module: `PHASE2-CHECKLIST.md`.
 
 ## Design patterns (Phase 1)
 | Pattern | Where | What it does |
 |---|---|---|
-| Singleton | `DatabaseConnection` | One shared, thread-safe MongoDB connection for the whole app |
+| Singleton | `DatabaseConnection`, `CommandInvoker` (Phase 2) | One shared, thread-safe MongoDB connection for the whole app, and one shared command history |
 | Factory Method | `DonationCreator` → `MoneyDonationCreator`, `InKindDonationCreator` | The creator subclass decides which donation type is created |
 | Strategy | `Notification` + `EmailStrategy`, `SMSStrategy`, `SocialMediaStrategy` | Each user's preferred channel decides how messages are formatted and sent |
 | Strategy | `MoneyDonation` + `CashPayment`, `CheckPayment`, `OnlinePayment` | The payment method is chosen at runtime |
@@ -54,6 +55,8 @@ A management system for a non-profit organization: donations, volunteers, events
 | Adapter | `PaymentGatewayAdapter` wraps `ExternalPaymentGateway` | The external gateway (amounts in cents, its own method names) is used as a normal `IPaymentMethod` |
 | Template Method | `DocumentGenerator.generate()` → `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` | Every document is built in the same steps (header, body, footer); each subclass fills in its own title and body, and may override the footer |
 | Façade | `NpoFacade` (`makeDonation`, `getDashboardStats`, `getImpactReport`) | One simple entry point over the donation, payment, receipt and statistics classes; the controllers and the admin dashboard call it instead of each subsystem |
+| Command | `Command` → `ChangeEventStatus`, `AssignVolunteer`, `DeleteUser`, `DistributeResource`, run by `CommandInvoker` (one shared instance) | Each of these four admin changes is an object with `execute` and `undo`; the invoker runs it, keeps the history and can undo the newest one |
+| Proxy | `AdminService` → `AdminServiceProxy`, `RealAdminService` | Protection proxy: it checks that the caller is an administrator and logs the attempt, and only then forwards the call to the real service |
 
 ## Client requirements
 Requirements collected from users, on top of the basic project description:
@@ -76,7 +79,7 @@ Requirements collected from users, on top of the basic project description:
 ## Package ownership
 | Package | Owner | Contents |
 |---|---|---|
-| `common` | shared | `DatabaseConnection` (Singleton), `IObserver`, `ISubject` |
+| `common` | shared | `DatabaseConnection` (Singleton), `IObserver`, `ISubject`, the admin proxy (`AdminService`, `AdminServiceProxy`, `RealAdminService`), `AccessLog`, `AdminController` |
 | `user` | A | `User`, `Donor`, `Volunteer`, `Beneficiary`, `Admin`, `UserController` |
 | `notification` | A | `Notification`, `ICommunicationStrategy`, Email/SMS/SocialMedia strategies |
 | `event` | A | `Event`, `Registration`, `EventController` |
@@ -89,6 +92,7 @@ Requirements collected from users, on top of the basic project description:
 | `document` | B | `DocumentGenerator`, `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` |
 | `facade` | Phase 2 | `NpoFacade`, `FacadeController` |
 | `distribution` | Phase 2 | `Distribution`, `DistributionService`, `DistributionController` |
+| `command` | Phase 2 | `Command`, `CommandInvoker`, `HistoryEntry`, `ChangeEventStatus`, `AssignVolunteer`, `DeleteUser`, `DistributeResource` |
 
 ## Frontend pages
 | Route | Page | Shows |
@@ -104,8 +108,8 @@ Requirements collected from users, on top of the basic project description:
 | `/admin` | Admin dashboard | System totals from `NpoFacade.getDashboardStats()` (Façade) |
 | `/admin/users` | User management | All users, filter by role, search, delete |
 | `/admin/distributions` | Distributions | Give a received in-kind donation to a beneficiary's open need; impact report (Façade) |
-| `/admin/history` | Command history | Executed admin commands and Undo (Command). Needs the admin backend (part 3); until it is merged the page says it is not connected |
-| `/admin/logs` | Admin logs | Admin actions checked and logged by the proxy (Proxy). Needs the admin backend (part 3), same as above |
+| `/admin/history` | Command history | Executed admin commands, newest first, with who ran them; "Undo last command" reverses the newest one (Command). Kept in memory, so restarting the backend empties it |
+| `/admin/logs` | Admin logs | Every call that went through the protection proxy, allowed or denied, with the user's name (Proxy). Kept in memory too |
 
 ## Rules
 - No `System.out` in model/pattern classes. Output belongs to the React views.

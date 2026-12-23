@@ -7,12 +7,16 @@
 const API = (process.argv[2] || 'http://localhost:8080/api').replace(/\/$/, '')
 const PASSWORD = 'demo1234'
 
+let cookie = ''   // the admin's session, sent back with every call like a browser does
+
 async function call(method, url, body) {
   const res = await fetch(API + url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: body ? JSON.stringify(body) : undefined,
   })
+  const newCookie = res.headers.getSetCookie().at(-1)
+  if (newCookie) cookie = newCookie.split(';')[0]
   const text = await res.text()
   if (!res.ok) throw new Error(`${method} ${url} -> ${res.status} ${text}`)
   return text ? JSON.parse(text) : null
@@ -38,6 +42,9 @@ const admin = await user('ADMIN', 'Sara Admin', 'admin@npo.org').catch(e => {
   console.log('For demo data, drop the npo database and run this again.')
   process.exit(0)
 })
+
+// assigning a task, distributing and the reports are only for a logged-in admin
+await post('/users/login', { role: 'ADMIN', email: 'admin@npo.org', password: PASSWORD })
 
 // lookup tables
 await post('/lookups/skills', { name: 'First aid', level: 'Intermediate' })

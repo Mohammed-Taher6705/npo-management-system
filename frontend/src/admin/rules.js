@@ -8,7 +8,7 @@ export function canDeleteUser(admin, user) {
   return admin.id !== user.id
 }
 
-// DELETE /users/{id} removes only the user, DELETE /beneficiaries/{id} removes their needs first
+// Both delete a beneficiary's needs with the account; /beneficiaries/{id} accepts beneficiaries only
 export function deletePath(user) {
   return user.role === 'BENEFICIARY' ? `/beneficiaries/${user.id}` : `/users/${user.id}`
 }

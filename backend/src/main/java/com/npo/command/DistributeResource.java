@@ -1,48 +1,61 @@
-
 package com.npo.command;
 
-import com.npo.beneficiary.Need;
+import org.bson.Document;
+
+import com.npo.common.DatabaseConnection;
+import com.npo.distribution.Distribution;
+import com.npo.distribution.DistributionService;
 
 public class DistributeResource implements Command {
 
-    private Need need;
-    private String previousStatus;
+    private DistributionService service;       // the Receiver
+    private String beneficiaryId;
+    private String needId;
+    private String donationId;
+    private int quantity;
 
-    public DistributeResource(Need need) {
-        this.need = need;
+    private Distribution distribution;
+    private String description;
+
+    public DistributeResource(DistributionService service, String beneficiaryId, String needId,
+                              String donationId, int quantity) {
+        this.service = service;
+        this.beneficiaryId = beneficiaryId;
+        this.needId = needId;
+        this.donationId = donationId;
+        this.quantity = quantity;
+    }
+
+    /** The record execute() created. */
+    public Distribution getDistribution() {
+        return distribution;
     }
 
     @Override
     public void execute() {
 
-        if (need == null) {
-            throw new IllegalArgumentException("Need cannot be null");
-        }
+        // all the checks (stock, open need, received donation) are in the service
+        distribution = service.distribute(beneficiaryId, needId, donationId, quantity);
 
-        if (!"OPEN".equals(need.getStatus())) {
-            throw new IllegalStateException("Need is already fulfilled");
-        }
-
-        // Save the original status for undo.
-        previousStatus = need.getStatus();
-
-        // Mark the need as fulfilled.
-        need.setStatus("FULFILLED");
-        need.edit();
+        Document beneficiary = DatabaseConnection.getInstance()
+                .selectById("users", distribution.getBeneficiaryId());
+        description = "Distributed " + distribution.getQuantity() + " x " + distribution.getItemName()
+                + " to " + beneficiary.getString("name");
     }
 
     @Override
     public void undo() {
 
-        if (previousStatus == null) {
+        if (distribution == null) {
             throw new IllegalStateException("No distribution action to undo");
         }
 
-        // Restore the previous status.
-        need.setStatus(previousStatus);
-        need.edit();
+        service.cancel(distribution.getId());
+        distribution = null;
+    }
 
-        previousStatus = null;
+    @Override
+    public String describe() {
+        return description;
     }
 }
-

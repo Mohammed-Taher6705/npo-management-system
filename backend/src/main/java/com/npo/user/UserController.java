@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
+import com.npo.common.AdminService;
 import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 
@@ -36,9 +37,6 @@ import com.npo.common.DatabaseConnection;
 @RequestMapping("/api/users")
 @CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class UserController {
-
-    // Protection Proxy for administrator-only operations.
-    private final AdminServiceProxy adminProxy = new AdminServiceProxy();
 
     // POST /api/users/register
     @PostMapping("/register")
@@ -56,10 +54,8 @@ public class UserController {
 
         // Only an administrator can create another one. The very first administrator
         // is the exception: an empty system has nobody who could create it.
-        if (role.equals("ADMIN") && !DatabaseConnection.getInstance()
-                .select("users", Filters.eq("role", "ADMIN")).isEmpty()) {
-            adminProxy.authorizeAdmin(request);
-        }
+        boolean needsAdmin = role.equals("ADMIN") && !DatabaseConnection.getInstance()
+                .select("users", Filters.eq("role", "ADMIN")).isEmpty();
 
         if (!DatabaseConnection.getInstance()
                 .select("users", Filters.eq("email", email)).isEmpty()) {
@@ -98,7 +94,12 @@ public class UserController {
             );
         }
 
-        user.create();
+        if (needsAdmin) {
+            AdminService admin = new AdminServiceProxy(request);   // Protection Proxy
+            admin.createAdmin((Admin) user);
+        } else {
+            user.create();
+        }
         return toResponse(user);
     }
 
@@ -138,11 +139,11 @@ public class UserController {
     @GetMapping
     public List<Map<String, Object>> listUsers(HttpServletRequest request) {
 
-        adminProxy.authorizeAdmin(request);
+        AdminService admin = new AdminServiceProxy(request);   // Protection Proxy
 
         List<Map<String, Object>> result = new ArrayList<>();
 
-        for (Document doc : new Admin().getAllUsers()) {
+        for (Document doc : admin.getAllUsers()) {
             result.add(toResponse(
                     loadUser(doc.getObjectId("_id").toHexString())
             ));
@@ -200,8 +201,8 @@ public class UserController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteUser(@PathVariable String id, HttpServletRequest request) {
-        adminProxy.authorizeAdmin(request);
-        loadUser(id).delete();
+        AdminService admin = new AdminServiceProxy(request);
+        admin.deleteUser(id);                                    // Command: the delete can be undone
     }
 
     // GET /api/users/{id}/notifications

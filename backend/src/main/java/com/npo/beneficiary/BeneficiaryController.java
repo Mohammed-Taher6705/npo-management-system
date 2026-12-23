@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.client.model.Filters;
+import com.npo.common.AdminService;
 import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 import com.npo.lookup.NeedCategory;
@@ -33,10 +34,8 @@ import com.npo.user.Beneficiary;
  */
 @RestController
 @RequestMapping("/api/beneficiaries")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class BeneficiaryController {
-
-    private final AdminServiceProxy adminProxy = new AdminServiceProxy();
 
     // POST /api/beneficiaries
     // body: { name, email, phone, password, preferredChannel, address, familySize }
@@ -88,8 +87,8 @@ public class BeneficiaryController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteBeneficiary(@PathVariable String id, HttpServletRequest request) {
-        adminProxy.authorizeAdmin(request);              // same rule as DELETE /api/users/{id}
-        loadBeneficiary(id).delete();
+        AdminService admin = new AdminServiceProxy(request);   // same rule as DELETE /api/users/{id}
+        admin.deleteBeneficiary(id);
     }
 
     // POST /api/beneficiaries/{id}/needs   body: { categoryId, priority: "LOW" | "MEDIUM" | "HIGH" }

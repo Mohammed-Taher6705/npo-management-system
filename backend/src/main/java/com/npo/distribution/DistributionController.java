@@ -1,5 +1,6 @@
 package com.npo.distribution;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -11,11 +12,13 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.ResponseEntity;
 
 import com.mongodb.client.model.Filters;
+import com.npo.common.AdminService;
+import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 
 @RestController
 @RequestMapping("/api/distributions")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class DistributionController {
 
     private final DistributionService service;
@@ -31,13 +34,17 @@ public class DistributionController {
             int quantity) {
     }
 
-    // Create a distribution
+    // Create a distribution (admin only; it can be undone)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Distribution distribute(
-            @RequestBody DistributionRequest request) {
+            @RequestBody DistributionRequest request,
+            HttpServletRequest httpRequest) {
 
-        return service.distribute(
+        AdminService admin = new AdminServiceProxy(httpRequest);
+
+        return admin.distribute(
+                service,
                 request.beneficiaryId(),
                 request.needId(),
                 request.donationId(),

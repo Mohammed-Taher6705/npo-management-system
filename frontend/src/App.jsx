@@ -75,7 +75,8 @@ export default function App() {
               ADMIN_ONLY.includes(path) && !admin ? <Navigate to="/login" replace /> : <Page key={admin ? admin.id : 'guest'} admin={admin} />
             } />
           ))}
-          <Route path="/login" element={<LoginPage onLogin={login} />} />
+          {/* a logged-in admin has no use for the login form, so /login goes on to the dashboard */}
+          <Route path="/login" element={admin ? <Navigate to="/admin" replace /> : <LoginPage onLogin={login} />} />
           <Route path="/admin" element={<AdminLayout admin={admin} />}>
             <Route index element={<AdminDashboard />} />
             <Route path="users" element={<AdminUsers />} />
