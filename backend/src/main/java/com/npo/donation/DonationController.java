@@ -27,6 +27,7 @@ import com.npo.document.DocumentGenerator;
 import com.npo.document.DonationReceipt;
 import com.npo.document.TaxDocument;
 import com.npo.facade.NpoFacade;
+import com.npo.lookup.ItemCategory;
 import com.npo.payment.CashPayment;
 import com.npo.payment.CheckPayment;
 import com.npo.payment.ExternalPaymentGateway;
@@ -45,7 +46,7 @@ import com.npo.user.Donor;
  */
 @RestController
 @RequestMapping("/api/donations")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class DonationController {
 
     private static final String COLLECTION = "donations";
@@ -78,7 +79,7 @@ public class DonationController {
 
     // POST /api/donations
     // body (money):   { type: "money", donorId, amount, currency, paymentMethod, receivedBy | checkNo+bankName | cardHolder | accountEmail }
-    // body (in-kind): { type: "in-kind", donorId, itemName, quantity, estimatedValue }
+    // body (in-kind): { type: "in-kind", donorId, itemName, quantity, estimatedValue, categoryId (optional) }
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> donate(@RequestBody Map<String, Object> data) {
@@ -148,14 +149,16 @@ public class DonationController {
             case "money": {
                 double amount = number(data, "amount");
                 if (amount <= 0) throw badRequest("Amount must be greater than 0");
-                return new MoneyDonationCreator(amount, text(data, "currency"));
+                String currency = text(data, "currency").toUpperCase();
+                if (!currency.matches("[A-Z]{3}")) throw badRequest("Currency must be a 3-letter code, e.g. EGP");
+                return new MoneyDonationCreator(amount, currency);
             }
             case "in-kind": {
                 int quantity = (int) number(data, "quantity");
                 double value = number(data, "estimatedValue");
                 if (quantity <= 0) throw badRequest("Quantity must be at least 1");
                 if (value < 0) throw badRequest("Estimated value cannot be negative");
-                return new InKindDonationCreator(text(data, "itemName"), quantity, value);
+                return new InKindDonationCreator(text(data, "itemName"), quantity, value, itemCategory(data));
             }
             default:
                 throw badRequest("Unknown donation type: " + type + " (use money or in-kind)");
@@ -189,6 +192,19 @@ public class DonationController {
             throw notFound("Donor not found");
         }
         return donor;
+    }
+
+    /** The chosen category from the lookup table, or null when none was chosen. */
+    private static ItemCategory itemCategory(Map<String, Object> data) {
+        Object id = data.get("categoryId");
+        if (id == null || id.toString().isBlank()) {
+            return null;
+        }
+        ItemCategory category = new ItemCategory();
+        if (category.read(id.toString()) == null) {
+            throw notFound("Item category not found");
+        }
+        return category;
     }
 
     /** Empty subclass instance for the stored "type" value (MONEY or IN_KIND). */

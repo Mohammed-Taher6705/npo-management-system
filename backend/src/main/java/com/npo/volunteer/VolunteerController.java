@@ -30,6 +30,7 @@ import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
 import com.npo.document.DocumentGenerator;
 import com.npo.document.VolunteerCertificate;
+import com.npo.event.Event;
 import com.npo.lookup.Skill;
 import com.npo.user.Volunteer;
 
@@ -42,11 +43,29 @@ import com.npo.user.Volunteer;
 @CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")
 public class VolunteerController {
 
-    // POST /api/tasks   body: { title, date: "2026-12-01", location }
+    // POST /api/tasks   body: { title, date: "2026-12-01", location, eventId (optional), skillId (optional) }
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> createTask(@RequestBody Map<String, Object> data) {
         VolunteerTask t = new VolunteerTask(text(data, "title"), date(data, "date"), text(data, "location"));
+        if (has(data, "eventId")) {
+            Event event = new Event().read(text(data, "eventId"));
+            if (event == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found");
+            }
+            if (event.getState().isClosed()) {
+                throw new IllegalStateException("'" + event.getTitle() + "' is " + event.getStatus()
+                        + " and takes no new tasks");
+            }
+            t.setEvent(event);
+        }
+        if (has(data, "skillId")) {
+            Skill skill = new Skill();
+            if (skill.read(text(data, "skillId")) == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Skill not found");
+            }
+            t.setRequiredSkill(skill);
+        }
         t.create();
         return toResponse(t);
     }
@@ -196,6 +215,8 @@ public class VolunteerController {
         out.put("title", t.getTitle());
         out.put("date", t.getDate());
         out.put("location", t.getLocation());
+        out.put("event", t.getEvent() == null ? null : t.getEvent().getTitle());
+        out.put("requiredSkill", t.getRequiredSkill() == null ? null : t.getRequiredSkill().getName());
         out.put("assignees", assigneesOf(t));
         return out;
     }
@@ -223,6 +244,11 @@ public class VolunteerController {
         out.put("hours", log.getHours());
         out.put("date", log.getDate());
         return out;
+    }
+
+    /** True when an optional field was filled in. */
+    private static boolean has(Map<String, Object> data, String key) {
+        return data.get(key) != null && !data.get(key).toString().isBlank();
     }
 
     private static String text(Map<String, Object> data, String key) {

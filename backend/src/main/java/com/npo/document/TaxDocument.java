@@ -1,5 +1,7 @@
 package com.npo.document;
 
+import java.util.Map;
+
 import com.npo.donation.Donation;
 import com.npo.user.Donor;
 
@@ -22,14 +24,21 @@ public class TaxDocument extends DocumentGenerator {
         String body = "Donor: " + donor.getName() + " (" + donor.getEmail() + ")\n"
                 + "Donor type: " + donor.getDonorType() + "\n\n"
                 + "Completed / received donations:\n";
-        double total = 0;
         for (Donation d : donor.getDonations()) {
-            if (d.getStatus().equals("COMPLETED") || d.getStatus().equals("RECEIVED")) {
-                body = body + "  " + formatDate(d.getDate()) + "  " + d.getType() + "  " + d.getAmount() + "\n";
-                total = total + d.getAmount();
+            if (d.isCounted()) {
+                body = body + "  " + formatDate(d.getDate()) + "  " + d.getType() + "  "
+                        + d.getAmount() + " " + d.getCurrency() + "\n";
             }
         }
-        return body + "\nTotal deductible: " + total + "\n";
+        Map<String, Double> totals = donor.getTotals();
+        if (totals.isEmpty()) {
+            totals.put("EGP", 0.0);
+        }
+        body = body + "\n";
+        for (Map.Entry<String, Double> total : totals.entrySet()) {      // one line per currency
+            body = body + "Total deductible: " + total.getValue() + " " + total.getKey() + "\n";
+        }
+        return body;
     }
 
     // hook overridden: a tax document has its own footer

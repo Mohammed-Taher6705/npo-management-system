@@ -1,5 +1,7 @@
 package com.npo.payment;
 
+import java.util.Map;
+
 
 /** Concrete Strategy: the donor hands cash to a staff member. */
 public class CashPayment implements IPaymentMethod {
@@ -23,6 +25,11 @@ public class CashPayment implements IPaymentMethod {
     @Override
     public boolean validate() {
         return receivedBy != null && !receivedBy.trim().isEmpty();
+    }
+
+    @Override
+    public Map<String, String> getDetails() {
+        return Map.of("receivedBy", receivedBy);
     }
 
     public String getReceivedBy() { return receivedBy; }

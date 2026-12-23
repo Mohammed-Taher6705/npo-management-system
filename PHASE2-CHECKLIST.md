@@ -6,12 +6,12 @@ A walk through the whole system, one module at a time, to show that every patter
 1. Start MongoDB, the backend (`cd backend`, `mvn spring-boot:run`) and the frontend (`cd frontend`, `npm run dev`).
 2. Open http://localhost:5173/health. It must show `Backend: UP | MongoDB: UP`.
 3. On an empty database run `node seed/seed.mjs`. It prints the dashboard numbers and the admin login (`admin@npo.org` / `demo1234`).
-4. Automated tests: `mvn test` in `backend` (115 tests) and `npm test` in `frontend` (11 tests). On JDK 25 use `mvn test -DargLine="-Dnet.bytebuddy.experimental=true"`, or Mockito cannot mock.
+4. Automated tests: `mvn test` in `backend` (125 tests) and `npm test` in `frontend` (11 tests). On JDK 25 use `mvn test -DargLine="-Dnet.bytebuddy.experimental=true"`, or Mockito cannot mock.
 
 The expected results below are for freshly seeded data, with the steps done in order.
 
 ## Log in first (admin login)
-The Events, Donations, Volunteers and Beneficiaries pages send a guest to the login page, so log in before the rest.
+The Events, Donations, Volunteers, Beneficiaries and Lookups pages send a guest to the login page, so log in before the rest.
 
 | # | Step | Expected |
 |---|---|---|
@@ -27,12 +27,14 @@ The Events, Donations, Volunteers and Beneficiaries pages send a guest to the lo
 | 6 | Send a reminder for the gala | Saved as SENT with 2 recipients, and both attendees get a notification |
 | 7 | Open "First aid workshop" (1 seat) | Karim Adel is registered, Laila Samir is on the waiting list |
 | 8 | Cancel Karim's registration | Laila moves from the waiting list to the attendees automatically and is notified |
+| 8a | Open the gala again and change its location under "Edit event" | "Event saved. Attendees were notified." Omar's notifications show the new place |
 
 ## Donations (Factory Method, Strategy, Adapter, Template Method, Façade)
 | # | Step | Expected |
 |---|---|---|
 | 9 | Donations page, "All donations" | 2 money donations, both COMPLETED (one cash, one through the external gateway adapter), and 2 in-kind donations, both RECEIVED |
 | 10 | Record a new money donation and take the payment | The donation becomes COMPLETED and the donor's total goes up by the amount |
+| 10a | Set that new donation to CANCELLED | You are asked to confirm the refund. The donation is refunded, and its status cannot change any more |
 | 11 | Open the document of a completed donation | A "DONATION RECEIPT" with the ImpactHub header and the issue date |
 | 12 | Open the tax document of Omar Hassan | A "TAX DEDUCTION STATEMENT" listing his completed and received donations with the total |
 | 13 | Users page, notification history of Sara Admin | One "Donation ... was received" message per donation (Observer) |
@@ -42,6 +44,7 @@ The Events, Donations, Volunteers and Beneficiaries pages send a guest to the lo
 |---|---|---|
 | 14 | Volunteers page, open Laila Samir | 4 hours logged on "Pack food boxes" |
 | 15 | Open her certificate | A "CERTIFICATE OF APPRECIATION" with her total hours |
+| 15a | Open the task "First aid desk" and assign Karim Adel | Refused: the task needs the skill First aid, which only Laila has |
 
 ## Beneficiaries (Observer)
 | # | Step | Expected |
@@ -63,7 +66,7 @@ Log in again first (step 22 logged you out). The pages call `GET /api/admin/hist
 
 | # | Step | Expected |
 |---|---|---|
-| 23 | Open Admin, Command history. Then press "Start" on the "Charity gala" (Events page) and look at the history again | The distribution from step 21 is already listed ("Distributed 3 x Food box to Hany Fathy"), above the assignment and distribution made by the seed script if the backend has not restarted since. The status change appears at the top: ChangeEventStatus, "Changed event 'Charity gala' from UPCOMING to ONGOING", by Sara Admin. Assigning a volunteer and deleting a user are listed the same way |
+| 23 | Open Admin, Command history. Then press "Start" on the "Charity gala" (Events page) and look at the history again | The distribution from step 21 is already listed ("Distributed 3 x Food box to Hany Fathy"), above the distribution and assignment made by the seed script if the backend has not restarted since. The status change appears at the top: ChangeEventStatus, "Changed event 'Charity gala' from UPCOMING to ONGOING", by Sara Admin. Assigning a volunteer and deleting a user are listed the same way |
 | 24 | Press "Undo last command" | "Undone: Changed event 'Charity gala' from UPCOMING to ONGOING". The gala is UPCOMING again and the entry leaves the history. If a change can no longer be taken back (for example the event was deleted since), the page says why and drops that entry |
 | 25 | Admin, Admin logs | Newest first, one line for every call that went through the proxy, page views included (for example "View dashboard", "Change event status", "Undo last command"), with the user's name and Allowed or Denied |
 | 26 | Call an admin endpoint without logging in and then as a donor (commands below), and refresh Admin logs | `401` "Please log in first", then `403` "Administrator access required". Both are listed as Denied, by "Not logged in" and "Omar Hassan" |

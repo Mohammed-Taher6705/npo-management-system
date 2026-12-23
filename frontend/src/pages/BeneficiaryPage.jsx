@@ -17,23 +17,30 @@ export default function BeneficiaryPage() {
   const [need, setNeed] = useState({ categoryId: '', priority: 'LOW' })
   const [alerts, setAlerts] = useState([])
   const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
+
+  function showMessage(text, error = false) {
+    setMessage(text)
+    setIsError(error)
+  }
+  const fail = err => showMessage(err.message, true)
 
   function loadList() {
-    api.get('/beneficiaries').then(setList).catch(e => setMessage(e.message))
+    api.get('/beneficiaries').then(setList).catch(fail)
   }
 
   useEffect(() => {
     loadList()
-    api.get('/lookups/need-categories').then(setCategories).catch(e => setMessage(e.message))
+    api.get('/lookups/need-categories').then(setCategories).catch(fail)
     api.get('/users')
       .then(users => setAdmins(users.filter(u => u.role === 'ADMIN')))
-      .catch(e => setMessage(e.message))
+      .catch(fail)
   }, [])
 
   // after every change: show the new data and refresh the list
   function done(b, text) {
     setSelected(b)
-    setMessage(text)
+    showMessage(text)
     loadList()
   }
 
@@ -41,13 +48,13 @@ export default function BeneficiaryPage() {
     e.preventDefault()
     api.post('/beneficiaries', form)
       .then(b => { setForm(EMPTY_BEN); done(b, 'Beneficiary added.') })
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function deleteBeneficiary(id) {
     api.del(`/beneficiaries/${id}`)
-      .then(() => { setSelected(null); setMessage('Beneficiary and their needs deleted.'); loadList() })
-      .catch(err => setMessage(err.message))
+      .then(() => { setSelected(null); showMessage('Beneficiary and their needs deleted.'); loadList() })
+      .catch(fail)
   }
 
   function addNeed(e) {
@@ -61,7 +68,7 @@ export default function BeneficiaryPage() {
         setNeed({ categoryId: '', priority: 'LOW' })
         done(b, text)
       })
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function updateNeed(n, priority, status) {
@@ -73,13 +80,13 @@ export default function BeneficiaryPage() {
         }
         done(b, text)
       })
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function removeNeed(needId) {
     api.del(`/beneficiaries/${selected.id}/needs/${needId}`)
       .then(b => done(b, 'Need removed.'))
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function showAlerts(adminId) {
@@ -89,7 +96,7 @@ export default function BeneficiaryPage() {
     }
     api.get(`/users/${adminId}/notifications`)
       .then(notes => setAlerts(notes.filter(n => n.content.includes('URGENT'))))
-      .catch(e => setMessage(e.message))
+      .catch(fail)
   }
 
   const set = key => e => setForm({ ...form, [key]: e.target.value })
@@ -101,7 +108,7 @@ export default function BeneficiaryPage() {
       <p className="muted">Manage beneficiaries, their needs, and urgent admin alerts.</p>
 
       {message && (
-        <p className="notice success" role="status">{message}</p>
+        <p className={`notice ${isError ? 'error' : 'success'}`} role={isError ? 'alert' : 'status'}>{message}</p>
       )}
 
       <form className="lookup-form" onSubmit={addBeneficiary}>

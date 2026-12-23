@@ -47,10 +47,10 @@ const admin = await user('ADMIN', 'Sara Admin', 'admin@npo.org').catch(e => {
 await post('/users/login', { role: 'ADMIN', email: 'admin@npo.org', password: PASSWORD })
 
 // lookup tables
-await post('/lookups/skills', { name: 'First aid', level: 'Intermediate' })
+const firstAid = await post('/lookups/skills', { name: 'First aid', level: 'Intermediate' })
 await post('/lookups/skills', { name: 'Teaching', level: 'Advanced' })
-await post('/lookups/item-categories', { name: 'Food box', unit: 'box' })
-await post('/lookups/item-categories', { name: 'Blanket', unit: 'piece' })
+const foodBox = await post('/lookups/item-categories', { name: 'Food box', unit: 'box' })
+const blanket = await post('/lookups/item-categories', { name: 'Blanket', unit: 'piece' })
 const food = await post('/lookups/need-categories', { name: 'Food', description: 'Monthly food supplies' })
 const winter = await post('/lookups/need-categories', { name: 'Winter clothing', description: 'Blankets and warm clothes' })
 
@@ -66,16 +66,16 @@ const hany = await user('BENEFICIARY', 'Hany Fathy', 'hany@mail.com', { address:
 const gala = await post('/events', { title: 'Charity gala', eventType: 'FUNDRAISER', date: '2027-02-15', location: 'Cairo', capacity: 50 })
 await post(`/events/${gala.id}/register`, { userId: omar.id, vip: true, mealType: 'Vegetarian' })
 await post(`/events/${gala.id}/register`, { userId: laila.id, vip: false, mealType: '' })
-const workshop = await post('/events', { title: 'First aid workshop', eventType: 'FUNDRAISER', date: '2027-03-01', location: 'Giza', capacity: 1 })
+const workshop = await post('/events', { title: 'First aid workshop', eventType: 'WORKSHOP', date: '2027-03-01', location: 'Giza', capacity: 1 })
 await post(`/events/${workshop.id}/register`, { userId: karim.id, vip: false, mealType: '' })
 await post(`/events/${workshop.id}/register`, { userId: laila.id, vip: false, mealType: '' })   // joins the waiting list
 
 // donations: money through two payment methods, and in-kind stock
 await post('/donations', { type: 'money', donorId: omar.id, amount: 1500, currency: 'EGP', paymentMethod: 'cash', receivedBy: 'Sara Admin' })
 await post('/donations', { type: 'money', donorId: nile.id, amount: 20000, currency: 'EGP', paymentMethod: 'gateway', accountEmail: 'finance@nilefoods.com' })
-const boxes = await post('/donations', { type: 'in-kind', donorId: nile.id, itemName: 'Food box', quantity: 40, estimatedValue: 12000 })
+const boxes = await post('/donations', { type: 'in-kind', donorId: nile.id, itemName: 'Food box', quantity: 40, estimatedValue: 12000, categoryId: foodBox.id })
 await put(`/donations/${boxes.id}`, { status: 'RECEIVED' })
-const blankets = await post('/donations', { type: 'in-kind', donorId: omar.id, itemName: 'Blanket', quantity: 10, estimatedValue: 2500 })
+const blankets = await post('/donations', { type: 'in-kind', donorId: omar.id, itemName: 'Blanket', quantity: 10, estimatedValue: 2500, categoryId: blanket.id })
 await put(`/donations/${blankets.id}`, { status: 'RECEIVED' })
 
 // needs: a HIGH one alerts every admin (Observer)
@@ -85,9 +85,11 @@ const monaFoodNeed = monaWithNeed.needs[0]
 await post(`/beneficiaries/${mona.id}/needs`, { categoryId: winter.id, priority: 'MEDIUM' })
 await post(`/beneficiaries/${hany.id}/needs`, { categoryId: food.id, priority: 'LOW' })
 
-// volunteer work
+// volunteer work: the second task belongs to an event and needs a skill only Laila has
+await post(`/tasks/skills/${laila.id}`, { skillId: firstAid.id })
 const packing = await post('/tasks', { title: 'Pack food boxes', date: '2027-01-10', location: 'Warehouse' })
 await post(`/tasks/${packing.id}/assign`, { volunteerId: laila.id })
+await post('/tasks', { title: 'First aid desk', date: '2027-03-01', location: 'Giza', eventId: workshop.id, skillId: firstAid.id })
 await post('/tasks/hours', { volunteerId: laila.id, taskId: packing.id, hours: 4 })
 
 // one distribution, so the impact report is not empty

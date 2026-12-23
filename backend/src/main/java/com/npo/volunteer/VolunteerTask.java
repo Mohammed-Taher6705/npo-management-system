@@ -9,6 +9,8 @@ import org.bson.Document;
 import com.npo.common.DatabaseConnection;
 import com.npo.common.IObserver;
 import com.npo.common.ISubject;
+import com.npo.event.Event;
+import com.npo.lookup.Skill;
 import com.npo.user.Volunteer;
 
 /**
@@ -20,6 +22,8 @@ public class VolunteerTask implements ISubject {
     private String title;
     private Date date;
     private String location;
+    private Event event;                                      // optional: the event this task belongs to
+    private Skill requiredSkill;                              // optional: only volunteers with it qualify
     private List<Volunteer> assignees = new ArrayList<>();
     private List<IObserver> observers = new ArrayList<>();   // not saved; rebuilt from assignees
     private String lastChange = "";                           // text sent to observers
@@ -48,6 +52,12 @@ public class VolunteerTask implements ISubject {
         this.date = doc.getDate("date");
         this.location = doc.getString("location");
 
+        String eventId = doc.getString("eventId");            // null on tasks without an event
+        this.event = eventId == null ? null : new Event().read(eventId);          // null again if it was deleted
+        String skillId = doc.getString("requiredSkillId");
+        Skill skill = new Skill();
+        this.requiredSkill = skillId == null || skill.read(skillId) == null ? null : skill;
+
         assignees = new ArrayList<>();
         observers = new ArrayList<>();
         List<String> volunteerIds = doc.getList("volunteerIds", String.class);
@@ -74,15 +84,20 @@ public class VolunteerTask implements ISubject {
 
     // ----- assignments -----
     public boolean assignVolunteer(Volunteer v) {
-        if (!v.isAvailableOn(date)) {
+        if (!v.isAvailableOn(date) || !isQualified(v)) {
             return false;
         }
         assignees.add(v);
         attach(v);
         edit();
-        lastChange = "You were assigned to task '" + title + "' on " + date + " at " + location;
+        lastChange = "You were assigned to task '" + title + "' on " + day(date) + " at " + location;
         v.update(this);
         return true;
+    }
+
+    /** A task that needs a skill is only for volunteers who have it. */
+    public boolean isQualified(Volunteer v) {
+        return requiredSkill == null || v.hasSkill(requiredSkill);
     }
 
     public void removeVolunteer(Volunteer v) {
@@ -109,7 +124,7 @@ public class VolunteerTask implements ISubject {
         }
         date = newDate;
         edit();
-        lastChange = "Task '" + title + "' moved to " + date;
+        lastChange = "Task '" + title + "' moved to " + day(date);
         notifyObservers();
     }
 
@@ -118,6 +133,11 @@ public class VolunteerTask implements ISubject {
         edit();
         lastChange = "Task '" + title + "' moved to " + location;
         notifyObservers();
+    }
+
+    /** The date as people read it: 2027-02-15. */
+    private static String day(Date d) {
+        return String.format("%tF", d);
     }
 
     // ----- Observer pattern (ISubject) -----
@@ -148,6 +168,11 @@ public class VolunteerTask implements ISubject {
     public String getTitle() { return title; }
     public Date getDate() { return date; }
     public String getLocation() { return location; }
+    public Event getEvent() { return event; }
+    public Skill getRequiredSkill() { return requiredSkill; }
+
+    public void setEvent(Event event) { this.event = event; }
+    public void setRequiredSkill(Skill requiredSkill) { this.requiredSkill = requiredSkill; }
 
     // fields saved to MongoDB (volunteers as a list of ids)
     private Document toDocument() {
@@ -158,6 +183,8 @@ public class VolunteerTask implements ISubject {
         return new Document("title", title)
                 .append("date", date)
                 .append("location", location)
+                .append("eventId", event == null ? null : event.getId())
+                .append("requiredSkillId", requiredSkill == null ? null : requiredSkill.getId())
                 .append("volunteerIds", volunteerIds);
     }
 }

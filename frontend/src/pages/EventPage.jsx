@@ -1,6 +1,7 @@
 // View for EventController (MVC).
 // Decorator: the ticket options (VIP, meal) are sent to the backend, which wraps a BasicTicket.
 // Observer: registering or changing the status notifies the attendees; their messages are shown below.
+// Observer: attendees are also notified when the date or location is edited.
 // State: the backend sends the moves allowed from the current state (nextStatuses), so only valid buttons show.
 // Extra: reminders are sent to every attendee of an upcoming event.
 import { useEffect, useState } from 'react'
@@ -15,6 +16,7 @@ export default function EventPage() {
   const [users, setUsers] = useState([])
   const [form, setForm] = useState(EMPTY_EVENT)
   const [selected, setSelected] = useState(null)
+  const [edit, setEdit] = useState(EMPTY_EVENT)
   const [ticket, setTicket] = useState(EMPTY_TICKET)
   const [notes, setNotes] = useState([])
   const [message, setMessage] = useState('')
@@ -37,9 +39,15 @@ export default function EventPage() {
     api.get('/users').then(setUsers).catch(fail)
   }, [])
 
+  // open an event and fill the edit form with its current details
+  function select(ev) {
+    setSelected(ev)
+    setEdit({ title: ev.title, date: day(ev.date), location: ev.location, capacity: ev.capacity })
+  }
+
   // after every change: show the new event data and refresh the list
   function done(event, text) {
-    setSelected(event)
+    select(event)
     showMessage(text)
     loadEvents()
   }
@@ -55,6 +63,20 @@ export default function EventPage() {
     e.preventDefault()
     api.post(`/events/${selected.id}/register`, ticket)
       .then(ev => { setTicket(EMPTY_TICKET); done(ev, 'Registration saved.') })
+      .catch(fail)
+  }
+
+  function editEvent(e) {
+    e.preventDefault()
+    const moved = edit.date !== day(selected.date) || edit.location.trim() !== selected.location
+    api.put(`/events/${selected.id}`, edit)
+      .then(ev => done(ev, moved ? 'Event saved. Attendees were notified.' : 'Event saved.'))
+      .catch(fail)
+  }
+
+  function leaveWaitingList(userId) {
+    api.del(`/events/${selected.id}/waitlist/${userId}`)
+      .then(ev => done(ev, 'Removed from the waiting list.'))
       .catch(fail)
   }
 
@@ -83,7 +105,7 @@ export default function EventPage() {
   }
 
   function openEvent(ev) {
-    setSelected(ev)
+    select(ev)
     setNotes([])
     setReminderText('')
     loadReminders(ev.id)
@@ -109,6 +131,7 @@ export default function EventPage() {
   }
 
   const set = key => e => setForm({ ...form, [key]: e.target.value })
+  const setE = key => e => setEdit({ ...edit, [key]: e.target.value })
 
   // same prices as the backend decorators, only for the preview
   let price = 100
@@ -225,6 +248,38 @@ export default function EventPage() {
             <p className="muted">This event is {selected.status}. It is closed and cannot change any more.</p>
           )}
 
+          {selected.nextStatuses.length > 0 && (
+            <form onSubmit={editEvent}>
+              <h3>Edit event</h3>
+              <p className="muted">Attendees are notified when the date or the location changes.</p>
+              <fieldset>
+                <label>
+                  Title
+                  <input value={edit.title} onChange={setE('title')} required />
+                </label>
+
+                <label>
+                  Date
+                  <input type="date" value={edit.date} onChange={setE('date')} required />
+                </label>
+
+                <label>
+                  Location
+                  <input value={edit.location} onChange={setE('location')} required />
+                </label>
+
+                <label>
+                  Capacity
+                  <input type="number" min="1" value={edit.capacity} onChange={setE('capacity')} required />
+                </label>
+
+                <div className="actions">
+                  <button className="primary" type="submit">Save changes</button>
+                </div>
+              </fieldset>
+            </form>
+          )}
+
           <h3>Register a user (Decorator)</h3>
           {!selected.canRegister && (
             <p className="muted">Registration is closed because the event is {selected.status}.</p>
@@ -320,17 +375,23 @@ export default function EventPage() {
               <thead>
                 <tr>
                   <th scope="col">Name</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {selected.waitingList.map(w => (
                   <tr key={w.userId}>
                     <td>{w.name}</td>
+                    <td>
+                      {selected.nextStatuses.length > 0 && (
+                        <button className="danger" onClick={() => leaveWaitingList(w.userId)}>Remove</button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!selected.waitingList.length && (
                   <tr>
-                    <td>No users on the waiting list.</td>
+                    <td colSpan={2}>No users on the waiting list.</td>
                   </tr>
                 )}
               </tbody>

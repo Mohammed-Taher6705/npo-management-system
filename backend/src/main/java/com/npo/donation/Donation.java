@@ -40,6 +40,11 @@ public abstract class Donation implements ISubject {
     // each subclass calculates its own value
     public abstract double getAmount();
 
+    /** The organization's own currency; money donations may use another one. */
+    public String getCurrency() {
+        return "EGP";
+    }
+
     public void create() {
         Document data = new Document("type", type)
                 .append("donorId", donor.getId())
@@ -125,7 +130,7 @@ public abstract class Donation implements ISubject {
 
     @Override
     public String getUpdateMessage() {
-        return "Donation of " + getAmount() + " from " + donor.getName() + " was received. Thank you!";
+        return "Donation of " + getAmount() + " " + getCurrency() + " from " + donor.getName() + " was received. Thank you!";
     }
 
     // called by the subclasses when the donation is actually received:

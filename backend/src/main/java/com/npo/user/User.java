@@ -39,6 +39,7 @@ public abstract class User implements IObserver {
     }
 
     public void create() {
+        password = PasswordHasher.hash(password);      // the text of a password is never saved
         Document data = new Document("role", getRole())
                 .append("name", name)
                 .append("email", email)
@@ -81,8 +82,8 @@ public abstract class User implements IObserver {
 
     public boolean login(String email, String password) {
         Document doc = DatabaseConnection.getInstance().getCollection("users")
-                .find(new Document("email", email).append("password", password).append("role", role)).first();
-        if (doc == null) {
+                .find(new Document("email", email).append("role", role)).first();
+        if (doc == null || !PasswordHasher.matches(password, doc.getString("password"))) {
             return false;                      
         }
 
@@ -94,6 +95,11 @@ public abstract class User implements IObserver {
         this.password = doc.getString("password");
         this.preferredChannel = doc.getString("preferredChannel");
         this.loggedIn = true;
+
+        if (!PasswordHasher.isHashed(this.password)) {     // old account: replace the text by a hash
+            this.password = PasswordHasher.hash(password);
+            DatabaseConnection.getInstance().update("users", id, new Document("password", this.password));
+        }
         return true;
     }
 
@@ -102,8 +108,8 @@ public abstract class User implements IObserver {
     }
 
     public boolean changePassword(String oldPassword, String newPassword) {
-        if (this.password.equals(oldPassword)) {
-            this.password = newPassword;
+        if (PasswordHasher.matches(oldPassword, this.password)) {
+            this.password = PasswordHasher.hash(newPassword);
             edit();
             return true;
 

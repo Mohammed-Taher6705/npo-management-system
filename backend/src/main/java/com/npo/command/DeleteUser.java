@@ -9,7 +9,9 @@ import com.mongodb.client.model.Filters;
 import com.npo.beneficiary.Need;
 import com.npo.common.DatabaseConnection;
 import com.npo.user.Beneficiary;
+import com.npo.user.Donor;
 import com.npo.user.User;
+import com.npo.user.Volunteer;
 
 public class DeleteUser implements Command {
 
@@ -82,6 +84,13 @@ public class DeleteUser implements Command {
         }
         restoreRegistrations(db);
         restoreAssignments(db);
+
+        // Donations or hours may have changed while the account was gone.
+        if (user instanceof Donor) {
+            new Donor().read(user.getId()).refreshTotal();
+        } else if (user instanceof Volunteer) {
+            new Volunteer().read(user.getId()).refreshHours();
+        }
 
         deletedUser = null;
     }

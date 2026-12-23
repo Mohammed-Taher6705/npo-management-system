@@ -1,10 +1,11 @@
 // View for VolunteerController (MVC).
 // Observer: assigning a volunteer, or changing a task's date/location, notifies the assigned volunteers.
+// A task can belong to an event and can require a skill from the lookup table.
 // Client requirement: a volunteer cannot be assigned on a date they marked as unavailable.
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 
-const EMPTY_TASK = { title: '', date: '', location: '' }
+const EMPTY_TASK = { title: '', date: '', location: '', eventId: '', skillId: '' }
 
 // backend dates come as UTC text; show them as the local day "2026-12-01"
 const day = d => new Date(d).toLocaleDateString('en-CA')
@@ -26,18 +27,27 @@ export default function VolunteerPage() {
   const [skillId, setSkillId] = useState('')
   const [assignSkills, setAssignSkills] = useState([])    // skills of the volunteer about to be assigned
   const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
+  const [events, setEvents] = useState([])                // a task may belong to an event
   const [certificate, setCertificate] = useState('')   // Template Method document
 
+  function showMessage(text, error = false) {
+    setMessage(text)
+    setIsError(error)
+  }
+  const fail = err => showMessage(err.message, true)
+
   function loadTasks() {
-    api.get('/tasks').then(setTasks).catch(e => setMessage(e.message))
+    api.get('/tasks').then(setTasks).catch(fail)
   }
 
   useEffect(() => {
     loadTasks()
     api.get('/users')
       .then(users => setVolunteers(users.filter(u => u.role === 'VOLUNTEER')))
-      .catch(e => setMessage(e.message))
-    api.get('/lookups/skills').then(setAllSkills).catch(e => setMessage(e.message))
+      .catch(fail)
+    api.get('/events').then(setEvents).catch(fail)
+    api.get('/lookups/skills').then(setAllSkills).catch(fail)
   }, [])
 
   function openTask(t) {
@@ -48,7 +58,7 @@ export default function VolunteerPage() {
   // after every task change: show the new data and refresh the list
   function done(task, text) {
     openTask(task)
-    setMessage(text)
+    showMessage(text)
     loadTasks()
   }
 
@@ -57,20 +67,20 @@ export default function VolunteerPage() {
     e.preventDefault()
     api.post('/tasks', form)
       .then(t => { setForm(EMPTY_TASK); done(t, 'Task created.') })
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function editTask(e) {
     e.preventDefault()
     api.put(`/tasks/${selected.id}`, edit)
       .then(t => done(t, 'Task updated. Assigned volunteers were notified.'))
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function deleteTask(id) {
     api.del(`/tasks/${id}`)
-      .then(() => { setSelected(null); setMessage('Task deleted. Assigned volunteers were notified.'); loadTasks() })
-      .catch(err => setMessage(err.message))
+      .then(() => { setSelected(null); showMessage('Task deleted. Assigned volunteers were notified.'); loadTasks() })
+      .catch(fail)
   }
 
   // show the volunteer's skills before assigning, so the right person is chosen
@@ -78,7 +88,7 @@ export default function VolunteerPage() {
     setAssignId(id)
     setAssignSkills([])
     if (id) {
-      api.get(`/tasks/skills/${id}`).then(setAssignSkills).catch(e => setMessage(e.message))
+      api.get(`/tasks/skills/${id}`).then(setAssignSkills).catch(fail)
     }
   }
 
@@ -86,26 +96,26 @@ export default function VolunteerPage() {
     e.preventDefault()
     api.post(`/tasks/${selected.id}/assign`, { volunteerId: assignId })
       .then(t => { chooseVolunteer(''); done(t, 'Volunteer assigned and notified.') })
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function unassign(volunteerId) {
     api.del(`/tasks/${selected.id}/assign/${volunteerId}`)
       .then(t => done(t, 'Volunteer removed from task.'))
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function logHours(e) {
     e.preventDefault()
     api.post('/tasks/hours', { taskId: selected.id, volunteerId: hours.volunteerId, hours: hours.hours })
       .then(() => {
-        setMessage('Hours logged.')
+        showMessage('Hours logged.')
         api.get(`/tasks/${selected.id}`).then(openTask)
         if (hours.volunteerId === volunteer) {
           loadVolunteer(volunteer)
         }
       })
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   // ----- one volunteer: hours history + unavailable dates -----
@@ -118,48 +128,48 @@ export default function VolunteerPage() {
       setSkills([])
       return
     }
-    api.get(`/tasks/hours/${id}`).then(setLogs).catch(e => setMessage(e.message))
-    api.get(`/tasks/unavailable/${id}`).then(setOffDates).catch(e => setMessage(e.message))
-    api.get(`/tasks/skills/${id}`).then(setSkills).catch(e => setMessage(e.message))
+    api.get(`/tasks/hours/${id}`).then(setLogs).catch(fail)
+    api.get(`/tasks/unavailable/${id}`).then(setOffDates).catch(fail)
+    api.get(`/tasks/skills/${id}`).then(setSkills).catch(fail)
   }
 
   function addSkill(e) {
     e.preventDefault()
     api.post(`/tasks/skills/${volunteer}`, { skillId })
-      .then(list => { setSkills(list); setSkillId(''); setMessage('Skill added.') })
-      .catch(err => setMessage(err.message))
+      .then(list => { setSkills(list); setSkillId(''); showMessage('Skill added.') })
+      .catch(fail)
   }
 
   function removeSkill(id) {
     api.del(`/tasks/skills/${volunteer}/${id}`)
-      .then(list => { setSkills(list); setMessage('Skill removed.') })
-      .catch(err => setMessage(err.message))
+      .then(list => { setSkills(list); showMessage('Skill removed.') })
+      .catch(fail)
   }
 
   // Template Method on the server: VolunteerCertificate.generate()
   function showCertificate() {
     api.get(`/tasks/certificate/${volunteer}`)
       .then(res => setCertificate(res.document))
-      .catch(err => setMessage(err.message))
+      .catch(fail)
   }
 
   function deleteLog(logId) {
     api.del(`/tasks/hours/log/${logId}`)
-      .then(() => { setMessage('Hours entry deleted.'); loadVolunteer(volunteer) })
-      .catch(err => setMessage(err.message))
+      .then(() => { showMessage('Hours entry deleted.'); loadVolunteer(volunteer) })
+      .catch(fail)
   }
 
   function addOffDate(e) {
     e.preventDefault()
     api.post(`/tasks/unavailable/${volunteer}`, { date: offDate })
-      .then(list => { setOffDates(list); setOffDate(''); setMessage('Unavailable date added.') })
-      .catch(err => setMessage(err.message))
+      .then(list => { setOffDates(list); setOffDate(''); showMessage('Unavailable date added.') })
+      .catch(fail)
   }
 
   function removeOffDate(d) {
     api.del(`/tasks/unavailable/${volunteer}/${day(d)}`)
-      .then(list => { setOffDates(list); setMessage('Unavailable date removed.') })
-      .catch(err => setMessage(err.message))
+      .then(list => { setOffDates(list); showMessage('Unavailable date removed.') })
+      .catch(fail)
   }
 
   const set = key => e => setForm({ ...form, [key]: e.target.value })
@@ -177,7 +187,7 @@ export default function VolunteerPage() {
       <p className="muted">Manage volunteer tasks, assignments, working hours, and unavailable dates.</p>
 
       {message && (
-        <p className="notice success" role="status">{message}</p>
+        <p className={`notice ${isError ? 'error' : 'success'}`} role={isError ? 'alert' : 'status'}>{message}</p>
       )}
 
       <form className="lookup-form" onSubmit={createTask}>
@@ -198,6 +208,26 @@ export default function VolunteerPage() {
             <input placeholder="Location" value={form.location} onChange={set('location')} required />
           </label>
 
+          <label>
+            Event (optional)
+            <select value={form.eventId} onChange={set('eventId')}>
+              <option value="">Not for an event</option>
+              {events.filter(ev => ev.nextStatuses.length > 0).map(ev => (
+                <option key={ev.id} value={ev.id}>{ev.title} ({day(ev.date)})</option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Required skill (optional)
+            <select value={form.skillId} onChange={set('skillId')}>
+              <option value="">Any volunteer</option>
+              {allSkills.map(a => (
+                <option key={a.id} value={a.id}>{a.name} ({a.level})</option>
+              ))}
+            </select>
+          </label>
+
           <div className="actions">
             <button className="primary" type="submit">Create</button>
           </div>
@@ -213,6 +243,8 @@ export default function VolunteerPage() {
               <th scope="col">Title</th>
               <th scope="col">Date</th>
               <th scope="col">Location</th>
+              <th scope="col">Event</th>
+              <th scope="col">Required skill</th>
               <th scope="col">Volunteers</th>
               <th scope="col">Actions</th>
             </tr>
@@ -223,6 +255,8 @@ export default function VolunteerPage() {
                 <td>{t.title}</td>
                 <td>{day(t.date)}</td>
                 <td>{t.location}</td>
+                <td>{t.event || '-'}</td>
+                <td>{t.requiredSkill || '-'}</td>
                 <td>{t.assignees.length}</td>
                 <td>
                   <div className="actions">
@@ -234,7 +268,7 @@ export default function VolunteerPage() {
             ))}
             {!tasks.length && (
               <tr>
-                <td colSpan={5}>No tasks to display. Create a task to get started.</td>
+                <td colSpan={7}>No tasks to display. Create a task to get started.</td>
               </tr>
             )}
           </tbody>
@@ -267,6 +301,9 @@ export default function VolunteerPage() {
           </form>
 
           <h3>Assign volunteer</h3>
+          {selected.requiredSkill && (
+            <p className="muted">Only volunteers with the skill {selected.requiredSkill} can be assigned.</p>
+          )}
           <form onSubmit={assign}>
             <fieldset>
               <label>

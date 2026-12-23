@@ -7,6 +7,7 @@ import org.bson.Document;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.mongodb.client.model.Filters;
 import com.npo.command.AssignVolunteer;
 import com.npo.command.ChangeEventStatus;
 import com.npo.command.CommandInvoker;
@@ -54,6 +55,11 @@ class RealAdminService implements AdminService {
         Document doc = db.selectById("users", userId);
         if (doc == null) {
             throw notFound("User not found");
+        }
+        if ("ADMIN".equals(doc.getString("role"))
+                && db.select("users", Filters.eq("role", "ADMIN")).size() == 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The last administrator cannot be deleted");
         }
         User user = emptyUser(doc.getString("role"));
         user.read(userId);

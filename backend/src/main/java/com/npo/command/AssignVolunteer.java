@@ -32,6 +32,16 @@ public class AssignVolunteer implements Command {
             throw new IllegalStateException("Volunteer already assigned to this task");
         }
 
+        // the volunteer's skills may have changed since the request started
+        volunteer = new Volunteer().read(volunteer.getId());
+        if (volunteer == null) {
+            throw new IllegalStateException("The volunteer's account was deleted");
+        }
+        if (!task.isQualified(volunteer)) {
+            throw new IllegalStateException(volunteer.getName() + " does not have the required skill: "
+                    + task.getRequiredSkill().getName());
+        }
+
         if (!task.assignVolunteer(volunteer)) {
             throw new IllegalStateException("Volunteer is unavailable on the task's date");
         }

@@ -27,8 +27,8 @@ const pages = [
   ['/lookups', 'Lookups', LookupPage],
 ]
 
-// These pages load the user list, which the backend gives to administrators only.
-const ADMIN_ONLY = ['/events', '/donations', '/volunteers', '/beneficiaries']
+// The backend answers these pages only for a logged-in administrator.
+const ADMIN_ONLY = ['/events', '/donations', '/volunteers', '/beneficiaries', '/lookups']
 
 export default function App() {
   const [admin, setAdmin] = useState(readAdmin)
@@ -69,7 +69,7 @@ export default function App() {
 
       <main className="content">
         <Routes>
-          <Route path="/" element={<LookupPage />} />
+          <Route path="/" element={<Navigate to={admin ? '/admin' : '/login'} replace />} />
           {pages.map(([path, , Page]) => (
             <Route key={path} path={path} element={
               ADMIN_ONLY.includes(path) && !admin ? <Navigate to="/login" replace /> : <Page key={admin ? admin.id : 'guest'} admin={admin} />

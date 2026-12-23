@@ -11,10 +11,15 @@ public class AccessLog {
     public record Entry(String id, Date date, String adminName, String action, boolean allowed) {
     }
 
+    private static final int MAX_ENTRIES = 500;           // the oldest entries go first
     private static final List<Entry> entries = new ArrayList<>();
+    private static int lastId = 0;
 
     static synchronized void add(String adminName, String action, boolean allowed) {
-        entries.add(new Entry(String.valueOf(entries.size() + 1), new Date(), adminName, action, allowed));
+        entries.add(new Entry(String.valueOf(++lastId), new Date(), adminName, action, allowed));
+        if (entries.size() > MAX_ENTRIES) {
+            entries.remove(0);
+        }
     }
 
     /** Newest first. */

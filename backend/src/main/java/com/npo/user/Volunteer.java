@@ -1,6 +1,7 @@
 package com.npo.user;
 
 import org.bson.Document;
+import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
 import com.npo.lookup.Skill;
 
@@ -52,6 +53,24 @@ public class Volunteer extends User {
     public void addHours(double h) {
        totalHours = totalHours + h;
         edit();
+    }
+
+    /** Adds up the hours logs again (used when a deleted account is restored). */
+    public void refreshHours() {
+        totalHours = 0;
+        for (Document log : DatabaseConnection.getInstance().select("hoursLogs", Filters.eq("volunteerId", id))) {
+            totalHours = totalHours + log.getDouble("hours");
+        }
+        edit();
+    }
+
+    public boolean hasSkill(Skill skill) {
+        for (Skill s : skills) {
+            if (s.getId().equals(skill.getId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public List<Skill> getSkills() { 
@@ -125,6 +144,10 @@ public class Volunteer extends User {
 
     public void addUnavailableDate(Date d) {
         if (isAvailableOn(d)) {
+            if (!DatabaseConnection.getInstance().select("volunteerTasks", Filters.and(
+                    Filters.eq("volunteerIds", id), Filters.eq("date", d))).isEmpty()) {
+                throw new IllegalStateException(name + " is assigned to a task on that date: remove them from it first");
+            }
             unavailableDates.add(d);
             edit();
         }

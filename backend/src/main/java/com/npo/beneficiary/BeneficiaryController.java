@@ -116,6 +116,11 @@ public class BeneficiaryController {
         if (!status.equals("OPEN") && !status.equals("FULFILLED")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status must be OPEN or FULFILLED");
         }
+        if (status.equals("OPEN") && !n.getStatus().equals("OPEN") && !DatabaseConnection.getInstance()
+                .select("distributions", Filters.eq("needId", needId)).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This need already received items. "
+                    + "Undo the distribution in the command history, or add a new need");
+        }
         boolean wasUrgent = n.isUrgent();
         n.setPriority(priority(data));
         n.setStatus(status);

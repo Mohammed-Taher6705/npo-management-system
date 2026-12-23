@@ -209,7 +209,7 @@ Regression tests were added for both issues.
 ### Donation Status Rules
 
 - A money donation becomes COMPLETED only through a payment, and can be paid only once.
-- A paid money donation can only be cancelled, and a cancelled money donation cannot be reopened.
+- A paid money donation can only be cancelled, and a cancelled money donation cannot be reopened. Cancelling a paid one refunds the payment.
 - The donor's total is added up again after every payment, status change or deletion.
 - A request that breaks these rules returns HTTP 409.
 
@@ -255,4 +255,4 @@ The backend runs on `localhost:8080`.
 
 The core modules and Facade implementation were completed and tested successfully. The donation workflow is now coordinated through a simplified interface, while the distribution module tracks resource delivery, available inventory, and beneficiary impact.
 
-All 44 automated tests passed. Final team integration remains necessary before the complete system is considered ready for submission.
+All 44 automated tests of that stage passed. The module has since been integrated with the rest of the system; `PHASE2-CHECKLIST.md` has the current test count and the full walk-through.

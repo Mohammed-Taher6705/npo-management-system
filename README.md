@@ -42,7 +42,7 @@ A management system for a non-profit organization: donations, volunteers, events
 | Singleton | `DatabaseConnection`, `CommandInvoker` (Phase 2) | One shared, thread-safe MongoDB connection for the whole app, and one shared command history |
 | Factory Method | `DonationCreator` → `MoneyDonationCreator`, `InKindDonationCreator` | The creator subclass decides which donation type is created |
 | Strategy | `Notification` + `EmailStrategy`, `SMSStrategy`, `SocialMediaStrategy` | Each user's preferred channel decides how messages are formatted and sent |
-| Strategy | `MoneyDonation` + `CashPayment`, `CheckPayment`, `OnlinePayment` | The payment method is chosen at runtime |
+| Strategy | `MoneyDonation` + `CashPayment`, `CheckPayment`, `OnlinePayment` | The payment method is chosen at runtime, and a cancelled donation is refunded the way it was paid |
 | Observer | `Event`, `Donation`, `VolunteerTask`, `Need` (subjects) → `User` (observer) | Interested users are notified when something changes |
 | Decorator | `BasicTicket` + `VIPDecorator`, `MealDecorator` | Event ticket extras are added by wrapping the basic ticket |
 | MVC | Model: `com.npo.*` classes · Controller: `*Controller` · View: React pages | Each module has its own controller and React page |
@@ -56,7 +56,7 @@ A management system for a non-profit organization: donations, volunteers, events
 | Template Method | `DocumentGenerator.generate()` → `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` | Every document is built in the same steps (header, body, footer); each subclass fills in its own title and body, and may override the footer |
 | Façade | `NpoFacade` (`makeDonation`, `getDashboardStats`, `getImpactReport`) | One simple entry point over the donation, payment, receipt and statistics classes; the controllers and the admin dashboard call it instead of each subsystem |
 | Command | `Command` → `ChangeEventStatus`, `AssignVolunteer`, `DeleteUser`, `DistributeResource`, run by `CommandInvoker` (one shared instance) | Each of these four admin changes is an object with `execute` and `undo`; the invoker runs it, keeps the history and can undo the newest one |
-| Proxy | `AdminService` → `AdminServiceProxy`, `RealAdminService` | Protection proxy: it checks that the caller is an administrator and logs the attempt, and only then forwards the call to the real service |
+| Proxy | `AdminService` → `AdminServiceProxy`, `RealAdminService` | Protection proxy: it checks that the caller is an administrator and logs the attempt, and only then forwards the call to the real service. `AdminInterceptor` uses the same check for every other endpoint |
 
 ## Client requirements
 Requirements collected from users, on top of the basic project description:
@@ -68,24 +68,33 @@ Requirements collected from users, on top of the basic project description:
 5. **Payment methods:** money donations can be paid by cash, check, online card or an external payment gateway.
 6. **Preferred communication channel:** each user chooses Email, SMS or Social media for their notifications, and can change it at any time.
 7. **Attendance tracking:** admins can mark which registered attendees actually attended an event.
+8. **Qualified volunteers:** a task can belong to an event and can require a skill. Only volunteers who have that skill can be assigned.
+9. **Refunds:** cancelling a paid money donation refunds the payment. A cancelled money donation cannot be reopened.
+10. **Several currencies:** totals and tax statements are given per currency. In-kind values are in EGP.
+
+## Access
+- Without logging in, only the health check, registering and logging in are available.
+- Everything else needs an administrator. A logged-in donor, volunteer or beneficiary can use the API for their own account only.
+- The first administrator can register freely; after that only an administrator can add another. The last one cannot be deleted.
+- Passwords are stored as salted PBKDF2 hashes. Accounts from before this change are converted at their next login.
 
 ## Lookup tables (CRUD)
 | Lookup | Extra field | Used by |
 |---|---|---|
-| `Skill` | level (Beginner / Intermediate / Advanced) | `Volunteer` |
-| `ItemCategory` | unit | in-kind donations / resource distribution |
+| `Skill` | level (Beginner / Intermediate / Advanced) | `Volunteer`, `VolunteerTask` (required skill) |
+| `ItemCategory` | unit | `InKindDonation` |
 | `NeedCategory` | description | `Need` (beneficiaries) |
 
 ## Package ownership
 | Package | Owner | Contents |
 |---|---|---|
-| `common` | shared | `DatabaseConnection` (Singleton), `IObserver`, `ISubject`, the admin proxy (`AdminService`, `AdminServiceProxy`, `RealAdminService`), `AccessLog`, `AdminController` |
-| `user` | A | `User`, `Donor`, `Volunteer`, `Beneficiary`, `Admin`, `UserController` |
+| `common` | shared | `DatabaseConnection` (Singleton), `IObserver`, `ISubject`, the admin proxy (`AdminService`, `AdminServiceProxy`, `RealAdminService`), `AccessLog`, `AdminController`, `AdminInterceptor`, `WebConfig` |
+| `user` | A | `User`, `Donor`, `Volunteer`, `Beneficiary`, `Admin`, `PasswordHasher`, `UserController` |
 | `notification` | A | `Notification`, `ICommunicationStrategy`, Email/SMS/SocialMedia strategies |
 | `event` | A | `Event`, `Registration`, `EventController` |
 | `ticket` | A | `ITicket`, `BasicTicket`, `TicketDecorator`, `VIPDecorator`, `MealDecorator` |
 | `donation` | B | `Donation`, `MoneyDonation`, `InKindDonation`, Creators, `DonationController` |
-| `payment` | B | `IPaymentMethod`, Cash/Check/Online payments, `PaymentGatewayAdapter`, `ExternalPaymentGateway` |
+| `payment` | B | `IPaymentMethod`, Cash/Check/Online payments, `PaymentGatewayAdapter`, `ExternalPaymentGateway`, `SavedPayment` |
 | `volunteer` | B | `VolunteerTask`, `HoursLog`, `VolunteerController` |
 | `beneficiary` | B | `Need`, `BeneficiaryController` |
 | `lookup` | B | `LookupTable`, `ItemCategory`, `Skill`, `NeedCategory`, `LookupController` |
@@ -97,11 +106,12 @@ Requirements collected from users, on top of the basic project description:
 ## Frontend pages
 | Route | Page | Shows |
 |---|---|---|
-| `/` , `/lookups` | Lookups | CRUD for the 3 lookup tables |
+| `/` | – | Opens the admin dashboard, or the login page |
+| `/lookups` | Lookups | CRUD for the 3 lookup tables |
 | `/users` | Users | Register users, change channel (Strategy), view notifications (Observer) |
-| `/events` | Events | Events, tickets (Decorator), waiting list, attendance, status changes (Observer) |
-| `/donations` | Donations | Money / in-kind donations (Factory Method), payments (Strategy, Adapter), receipts and tax documents (Template Method) |
-| `/volunteers` | Volunteers | Tasks, assignment, hours, unavailable dates, volunteer certificate (Template Method) |
+| `/events` | Events | Events, tickets (Decorator), waiting list, attendance, editing and status changes (Observer, State), reminders |
+| `/donations` | Donations | Money / in-kind donations (Factory Method), payments (Strategy, Adapter), refunds, receipts and tax documents (Template Method) |
+| `/volunteers` | Volunteers | Tasks (optional event and required skill), assignment, hours, skills, unavailable dates, volunteer certificate (Template Method) |
 | `/beneficiaries` | Beneficiaries | Beneficiaries, needs, urgent alerts to admins |
 | `/health` | Health | Backend and MongoDB status |
 | `/login` | Admin login | Signs an admin in; the Admin link in the menu appears only after that |

@@ -22,7 +22,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/lookups")
-@CrossOrigin(origins = "http://localhost:5173")   // allows the React dev server to call this API
+@CrossOrigin(origins = "http://localhost:5173", allowCredentials = "true")   // allows the React dev server to call this API
 public class LookupController {
 
     // ---------- GET /api/lookups/{type} ----------

@@ -281,6 +281,7 @@ public class UserController {
 
             out.put("donorType", d.getDonorType());
             out.put("totalDonated", d.getTotalDonated());
+            out.put("totals", d.getTotals());                  // per currency
 
         } else if (user instanceof Volunteer) {
 

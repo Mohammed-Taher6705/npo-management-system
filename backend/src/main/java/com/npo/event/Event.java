@@ -108,7 +108,7 @@ public class Event implements ISubject {
         registrations.add(new Registration(u, t));
         attach(u);
         edit();
-        lastChange = "You are registered for '" + title + "' on " + date
+        lastChange = "You are registered for '" + title + "' on " + day(date)
                 + " (" + t.getDescription() + ", " + t.getPrice() + ")";
         u.update(this);                       // tell only the new attendee
         return true;
@@ -143,7 +143,7 @@ public class Event implements ISubject {
         setCapacity(newCapacity);             // may move people in from the waiting list
         edit();
         if (moved) {
-            lastChange = "Event '" + title + "' changed: now on " + date + " at " + location;
+            lastChange = "Event '" + title + "' changed: now on " + day(date) + " at " + location;
             notifyObservers();
         }
     }
@@ -178,24 +178,14 @@ public class Event implements ISubject {
         notifyObservers();
     }
 
+    /** Undo of a status change (Command): puts back a status the normal moves cannot return to. */
     public void restoreStatus(String previousStatus) {
-
-    if ("UPCOMING".equals(previousStatus)) {
-        transitionTo(new UpcomingState());
-
-    } else if ("ONGOING".equals(previousStatus)) {
-        transitionTo(new OngoingState());
-
-    } else if ("COMPLETED".equals(previousStatus)) {
-        transitionTo(new CompletedState());
-
-    } else if ("CANCELLED".equals(previousStatus)) {
-        transitionTo(new CancelledState());
-
-    } else {
-        throw new IllegalArgumentException("Unknown event status: " + previousStatus);
+        EventState previous = EventState.fromName(previousStatus);
+        if (!previous.getName().equals(previousStatus)) {
+            throw new IllegalArgumentException("Unknown event status: " + previousStatus);
+        }
+        transitionTo(previous);
     }
-}
 
     // ----- Extra: event reminder -----
 
@@ -205,7 +195,7 @@ public class Event implements ISubject {
             throw new IllegalStateException("Reminders can only be sent for upcoming events ('"
                     + title + "' is " + getStatus() + ")");
         }
-        lastChange = "Reminder: '" + title + "' is on " + date + " at " + location
+        lastChange = "Reminder: '" + title + "' is on " + day(date) + " at " + location
                 + (note == null || note.isBlank() ? "" : ". " + note.trim());
         notifyObservers();
         return registrations.size();
@@ -262,8 +252,13 @@ public class Event implements ISubject {
         registrations.add(first);
         attach(first.getAttendee());
         edit();
-        lastChange = "A spot opened: you are now registered for '" + title + "' on " + date;
+        lastChange = "A spot opened: you are now registered for '" + title + "' on " + day(date);
         first.getAttendee().update(this);
+    }
+
+    /** The date as people read it: 2027-02-15. */
+    private static String day(Date d) {
+        return String.format("%tF", d);
     }
 
     // ----- Observer pattern (ISubject) -----

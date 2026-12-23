@@ -123,9 +123,15 @@ public class AdminServiceProxy implements AdminService {
     /** Lets the call go on only for an administrator. The real service is created on the first allowed call. */
     private void checkAccess(String action) {
         String adminName = authorizeAdmin(action);
+        AccessLog.add(adminName, action, true);
         if (realService == null) {
             realService = new RealAdminService(adminName);
         }
+    }
+
+    /** For the endpoints outside AdminService (see AdminInterceptor): only a refusal is logged. */
+    void requireAdmin(String action) {
+        authorizeAdmin(action);
     }
 
     /** The check itself. Returns the administrator's name. */
@@ -166,7 +172,6 @@ public class AdminServiceProxy implements AdminService {
                     HttpStatus.FORBIDDEN, "Administrator access required");
         }
 
-        AccessLog.add(user.getString("name"), action, true);
         return user.getString("name");
     }
 

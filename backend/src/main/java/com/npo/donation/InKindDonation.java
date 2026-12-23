@@ -6,12 +6,14 @@ import org.bson.Document;
 
 import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
+import com.npo.lookup.ItemCategory;
 import com.npo.user.Donor;
 
 public class InKindDonation extends Donation {
     private String itemName;
     private int quantity;
     private double estimatedValue;
+    private ItemCategory category;            // optional, from the lookup table
 
     public InKindDonation() {
         type = "IN_KIND";
@@ -35,7 +37,8 @@ public class InKindDonation extends Donation {
         super.create();
         Document data = new Document("itemName", itemName)
                 .append("quantity", quantity)
-                .append("estimatedValue", estimatedValue);
+                .append("estimatedValue", estimatedValue)
+                .append("categoryId", category == null ? null : category.getId());
         DatabaseConnection.getInstance().update("donations", id, data);
 
         refreshDonorTotal();                  // items count as soon as they are received
@@ -77,9 +80,14 @@ public class InKindDonation extends Donation {
         itemName = doc.getString("itemName");
         quantity = doc.getInteger("quantity");
         estimatedValue = doc.getDouble("estimatedValue");
+        String categoryId = doc.getString("categoryId");
+        ItemCategory saved = new ItemCategory();
+        category = categoryId == null || saved.read(categoryId) == null ? null : saved;
         return this;
     }
 
     public String getItemName() { return itemName; }
     public int getQuantity() { return quantity; }
+    public ItemCategory getCategory() { return category; }
+    public void setCategory(ItemCategory category) { this.category = category; }
 }

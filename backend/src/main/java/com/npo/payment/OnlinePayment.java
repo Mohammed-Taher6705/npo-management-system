@@ -1,5 +1,7 @@
 package com.npo.payment;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -14,6 +16,12 @@ public class OnlinePayment implements IPaymentMethod {
 
     public OnlinePayment(String cardHolder) {
         this.cardHolder = cardHolder;
+    }
+
+    /** An earlier payment, loaded again so it can be refunded. */
+    OnlinePayment(String cardHolder, String transactionId) {
+        this(cardHolder);
+        this.transactionId = transactionId;
     }
 
     @Override
@@ -33,6 +41,14 @@ public class OnlinePayment implements IPaymentMethod {
     @Override
     public boolean validate() {
         return cardHolder != null && !cardHolder.trim().isEmpty();
+    }
+
+    @Override
+    public Map<String, String> getDetails() {
+        Map<String, String> details = new HashMap<>();
+        details.put("cardHolder", cardHolder);
+        details.put("transactionId", transactionId);           // null when the payment was declined
+        return details;
     }
 
     public String getCardHolder() { return cardHolder; }

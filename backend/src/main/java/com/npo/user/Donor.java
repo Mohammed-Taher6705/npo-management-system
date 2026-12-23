@@ -1,6 +1,8 @@
 package com.npo.user;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import com.mongodb.client.model.Filters;
 import com.npo.donation.Donation;
 import com.npo.donation.InKindDonation;
@@ -11,7 +13,7 @@ import com.npo.common.DatabaseConnection;
 
 public class Donor extends User {
     private String donorType;        // "INDIVIDUAL" or "ORGANIZATION"
-    private double totalDonated;
+    private double totalDonated;     // in EGP; getTotals() has every currency
 
     public Donor() {
         role = "DONOR";
@@ -65,13 +67,19 @@ public class Donor extends User {
     // called whenever a donation is paid, received, changed or deleted:
     // adding the donations up again keeps the total correct in every case
     public void refreshTotal() {
-        totalDonated = 0;
+        totalDonated = getTotals().getOrDefault("EGP", 0.0);
+        DatabaseConnection.getInstance().update("users", id, new Document("totalDonated", totalDonated));
+    }
+
+    /** Donated so far, per currency: amounts in different currencies are never added together. */
+    public Map<String, Double> getTotals() {
+        Map<String, Double> totals = new LinkedHashMap<>();
         for (Donation d : getDonations()) {
             if (d.isCounted()) {
-                totalDonated = totalDonated + d.getAmount();
+                totals.merge(d.getCurrency(), d.getAmount(), Double::sum);
             }
         }
-        DatabaseConnection.getInstance().update("users", id, new Document("totalDonated", totalDonated));
+        return totals;
     }
 
     public String getDonorType() { return donorType; }

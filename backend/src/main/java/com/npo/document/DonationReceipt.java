@@ -22,7 +22,7 @@ public class DonationReceipt extends DocumentGenerator {
         return "Receipt no: " + donation.getId() + "\n"
                 + "Donor: " + (donorName == null ? "(deleted account)" : donorName) + "\n"
                 + "Type: " + donation.getType() + "\n"
-                + "Value: " + donation.getAmount() + "\n"
+                + "Value: " + donation.getAmount() + " " + donation.getCurrency() + "\n"
                 + "Date: " + formatDate(donation.getDate()) + "\n"
                 + "Status: " + donation.getStatus() + "\n";
     }

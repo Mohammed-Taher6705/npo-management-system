@@ -1,5 +1,7 @@
 package com.npo.payment;
 
+import java.util.Map;
+
 
 /** Concrete Strategy: the donor pays with a bank check. */
 public class CheckPayment implements IPaymentMethod {
@@ -26,6 +28,11 @@ public class CheckPayment implements IPaymentMethod {
     public boolean validate() {
         return checkNo != null && checkNo.matches("\\d+")
                 && bankName != null && !bankName.trim().isEmpty();
+    }
+
+    @Override
+    public Map<String, String> getDetails() {
+        return Map.of("checkNo", checkNo, "bankName", bankName);
     }
 
     public String getCheckNo() { return checkNo; }

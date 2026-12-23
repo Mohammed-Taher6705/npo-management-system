@@ -60,7 +60,7 @@ const PAYMENT_LABELS = {
 
 const detailsOf = (d) =>
   isInKind(d)
-    ? `${d.quantity} × ${d.itemName} (est. ${d.estimatedValue})`
+    ? `${d.quantity} × ${d.itemName} (est. ${d.estimatedValue} EGP)`
     : `${d.amount} ${d.currency ?? ''}${d.paymentMethod ? ` · ${PAYMENT_LABELS[d.paymentMethod] || d.paymentMethod}` : ''}`
 
 const dateOf = (d) =>
@@ -235,6 +235,7 @@ const EMPTY_FORM = {
   itemName: '',
   quantity: '1',
   estimatedValue: '',
+  categoryId: '',
   ...EMPTY_PAYMENT,
 }
 
@@ -243,6 +244,7 @@ export default function DonationPage() {
   const [items, setItems] = useState([])
   const [donors, setDonors] = useState([])
   const [admins, setAdmins] = useState([])
+  const [categories, setCategories] = useState([])   // ItemCategory lookup table
 
   const [form, setForm] = useState(null)
   const [selected, setSelected] = useState(null)
@@ -289,6 +291,12 @@ export default function DonationPage() {
       })
       .catch((e) => {
         showError(`Could not load users: ${e.message}`)
+      })
+
+    request('/lookups/item-categories')
+      .then(setCategories)
+      .catch((e) => {
+        showError(`Could not load item categories: ${e.message}`)
       })
   }, [])
 
@@ -349,6 +357,7 @@ export default function DonationPage() {
         itemName: form.itemName.trim(),
         quantity: Number(form.quantity),
         estimatedValue: Number(form.estimatedValue),
+        categoryId: form.categoryId,
       }
     }
 
@@ -396,10 +405,18 @@ export default function DonationPage() {
 
   // ---- Change Status ----
   const changeStatus = async (d, status) => {
-    try {
-      await api.setStatus(d.id, status)
+    const paid = !isInKind(d) && d.status === 'COMPLETED'
 
-      showMessage(`Status changed to ${status}.`)
+    if (paid && !window.confirm(`Cancel this donation and refund ${d.amount} ${d.currency}? This cannot be undone.`)) {
+      return
+    }
+
+    try {
+      const changed = await api.setStatus(d.id, status)
+
+      showMessage(changed.refundedAt
+        ? `Donation cancelled and ${d.amount} ${d.currency} refunded.`
+        : `Status changed to ${status}.`)
       refresh()
     } catch (err) {
       showError(`Could not change status: ${err.message}`)
@@ -441,6 +458,9 @@ export default function DonationPage() {
     const donor = donors.find((u) => u.id === d.donorId)
     return donor ? donor.name : donorLabel(d)
   }
+
+  const categoryName = (d) =>
+    categories.find((c) => c.id === d.categoryId)?.name || 'None'
 
   const showDocument = async (load) => {
     try {
@@ -560,6 +580,8 @@ export default function DonationPage() {
               <label>
                 Currency
                 <input
+                  maxLength={3}
+                  title="3-letter code, for example EGP"
                   value={form.currency}
                   onChange={set('currency')}
                 />
@@ -582,6 +604,19 @@ export default function DonationPage() {
               </label>
 
               <label>
+                Category (optional)
+                <select value={form.categoryId} onChange={set('categoryId')}>
+                  <option value="">No category</option>
+
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} (per {c.unit})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
                 Quantity
                 <input
                   type="number"
@@ -593,7 +628,7 @@ export default function DonationPage() {
               </label>
 
               <label>
-                Estimated value
+                Estimated value (EGP)
                 <input
                   type="number"
                   min="0"
@@ -661,10 +696,24 @@ export default function DonationPage() {
             <dt>Details</dt>
             <dd>{detailsOf(selected)}</dd>
 
-            {selected.transactionId && (
+            {isInKind(selected) && (
+              <>
+                <dt>Category</dt>
+                <dd>{categoryName(selected)}</dd>
+              </>
+            )}
+
+            {(selected.paymentDetails?.transactionId || selected.paymentDetails?.transactionRef) && (
               <>
                 <dt>Transaction</dt>
-                <dd>{selected.transactionId}</dd>
+                <dd>{selected.paymentDetails.transactionId || selected.paymentDetails.transactionRef}</dd>
+              </>
+            )}
+
+            {selected.refundedAt && (
+              <>
+                <dt>Refunded</dt>
+                <dd>{String(selected.refundedAt).slice(0, 10)}</dd>
               </>
             )}
 
