@@ -51,7 +51,6 @@ A management system for a non-profit organization: donations, volunteers, events
 | Pattern | Where | What it does |
 |---|---|---|
 | State | `Event` + `EventState` → `UpcomingState`, `OngoingState`, `CompletedState`, `CancelledState` | What an event allows (register, remind, cancel) depends on its current state |
-| Iterator | `IIterator`, `IAggregate`, `CollectionIterator` + `RegistrationCollection`, `WaitingListCollection` | Walk through registrations and the waiting list without exposing the list |
 | Adapter | `PaymentGatewayAdapter` wraps `ExternalPaymentGateway` | The external gateway (amounts in cents, its own method names) is used as a normal `IPaymentMethod` |
 | Template Method | `DocumentGenerator.generate()` → `DonationReceipt`, `TaxDocument`, `VolunteerCertificate` | Every document is built in the same steps (header, body, footer); each subclass fills in its own title and body, and may override the footer |
 | Façade | `NpoFacade` (`makeDonation`, `getDashboardStats`, `getImpactReport`) | One simple entry point over the donation, payment, receipt and statistics classes; the controllers and the admin dashboard call it instead of each subsystem |

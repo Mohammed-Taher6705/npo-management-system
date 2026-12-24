@@ -6,7 +6,7 @@ A walk through the whole system, one module at a time, to show that every patter
 1. Start MongoDB, the backend (`cd backend`, `mvn spring-boot:run`) and the frontend (`cd frontend`, `npm run dev`).
 2. Open http://localhost:5173/health. It must show `Backend: UP | MongoDB: UP`.
 3. On an empty database run `node seed/seed.mjs`. It prints the dashboard numbers and the admin login (`admin@npo.org` / `demo1234`).
-4. Automated tests: `mvn test` in `backend` (125 tests) and `npm test` in `frontend` (11 tests). On JDK 25 use `mvn test -DargLine="-Dnet.bytebuddy.experimental=true"`, or Mockito cannot mock.
+4. Automated tests: `mvn test` in `backend` (124 tests) and `npm test` in `frontend` (11 tests). On JDK 25 use `mvn test -DargLine="-Dnet.bytebuddy.experimental=true"`, or Mockito cannot mock.
 
 The expected results below are for freshly seeded data, with the steps done in order.
 
@@ -19,7 +19,7 @@ The Events, Donations, Volunteers, Beneficiaries and Lookups pages send a guest 
 | 2 | Log in as admin with a wrong password | "Wrong email or password" |
 | 3 | Log in as `admin@npo.org` / `demo1234` | The dashboard opens and the Admin link appears in the menu. Opening `/login` again goes straight to the dashboard |
 
-## Events (State, Iterator, Decorator, Observer)
+## Events (State, Decorator, Observer)
 | # | Step | Expected |
 |---|---|---|
 | 4 | Events page, open "Charity gala" | Status UPCOMING. Two attendees: Omar Hassan with "Basic ticket + VIP + Vegetarian meal" at 350, Laila Samir with "Basic ticket" at 100 |

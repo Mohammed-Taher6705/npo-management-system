@@ -29,7 +29,6 @@ import com.mongodb.client.model.Sorts;
 import com.npo.common.AdminService;
 import com.npo.common.AdminServiceProxy;
 import com.npo.common.DatabaseConnection;
-import com.npo.common.IIterator;
 import com.npo.ticket.BasicTicket;
 import com.npo.ticket.ITicket;
 import com.npo.ticket.MealDecorator;
@@ -45,7 +44,6 @@ import com.npo.user.Volunteer;
  * Decorator: buildTicket() wraps a BasicTicket with the extras the user chose.
  * Observer: register / changeStatus on Event notify the attendees.
  * State: status changes go through the event's current EventState (invalid moves -> 409).
- * Iterator: registrations are read with IIterator.
  * Proxy + Command: only an admin changes a status or deletes an event; a status change can be undone.
  */
 @RestController
@@ -261,9 +259,7 @@ public class EventController {
 
     private static List<Map<String, Object>> registrationsOf(Event e) {
         List<Map<String, Object>> list = new ArrayList<>();
-        IIterator<Registration> it = e.getRegistrations().createIterator();   // Iterator pattern
-        while (it.hasNext()) {
-            Registration r = it.next();
+        for (Registration r : e.getRegistrations()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("userId", r.getAttendee().getId());
             m.put("name", r.getAttendee().getName());

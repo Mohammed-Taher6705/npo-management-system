@@ -84,7 +84,7 @@ class AdminCommandsTest {
             new Event().read(e.getId()).markAttended(donor.getId());
 
             command.undo();
-            assertTrue(new Event().read(e.getId()).getRegistrations().find(donor.getId()).isAttended());
+            assertTrue(new Event().read(e.getId()).getRegistrations().get(0).isAttended());
         } finally {
             db.delete("events", e.getId());
         }
@@ -123,7 +123,7 @@ class AdminCommandsTest {
             new Event().read(e.getId()).markAttended(donor.getId());      // e is now out of date
 
             new ChangeEventStatus(e, "ONGOING").execute();
-            assertTrue(new Event().read(e.getId()).getRegistrations().find(donor.getId()).isAttended());
+            assertTrue(new Event().read(e.getId()).getRegistrations().get(0).isAttended());
         } finally {
             db.delete("events", e.getId());
         }

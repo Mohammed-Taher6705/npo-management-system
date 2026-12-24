@@ -1,6 +1,7 @@
 package com.npo.event;
 
 import java.util.Date;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +11,7 @@ import com.mongodb.client.model.Filters;
 import com.npo.common.DatabaseConnection;
 import com.npo.ticket.BasicTicket;
 import com.npo.user.Donor;
+import com.npo.user.User;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -59,5 +61,40 @@ class EventChangesTest {
         assertThrows(IllegalStateException.class, () -> event.cancelRegistration(attendee));
         assertThrows(IllegalStateException.class, () -> event.leaveWaitingList(attendee));
         assertEquals(1, new Event().read(event.getId()).getAttendees().size());
+    }
+
+    @Test
+    void theWaitingListIsFirstComeFirstServed() {
+        Donor second = donor("second");
+        Donor third = donor("third");
+        Donor fourth = donor("fourth");
+        BasicTicket ticket = new BasicTicket(100, "Basic ticket");
+        try {
+            event.changeDetails(tag, day, "Hall A", 1);                   // the only seat is taken
+            assertFalse(event.register(second, ticket));
+            assertTrue(event.joinWaitingList(second, ticket));
+            assertTrue(event.joinWaitingList(third, ticket));
+            assertTrue(event.joinWaitingList(fourth, ticket));
+            assertFalse(event.joinWaitingList(third, ticket));            // already waiting
+
+            event.leaveWaitingList(third);
+            event.leaveWaitingList(third);                                // not waiting any more: no effect
+            event.cancelRegistration(attendee);                           // the free seat goes to the first one
+
+            Event saved = new Event().read(event.getId());
+            assertEquals(List.of(second.getId()), saved.getAttendees().stream().map(User::getId).toList());
+            assertEquals(List.of(fourth.getId()), saved.getWaitingList().stream().map(User::getId).toList());
+        } finally {
+            for (Donor d : List.of(second, third, fourth)) {
+                db.getCollection("notifications").deleteMany(Filters.eq("recipientId", d.getId()));
+                d.delete();
+            }
+        }
+    }
+
+    private Donor donor(String name) {
+        Donor d = new Donor(name, name + tag + "@test.org", "01000000000", "secret", "EMAIL", "INDIVIDUAL");
+        d.create();
+        return d;
     }
 }
