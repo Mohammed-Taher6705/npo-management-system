@@ -1,0 +1,9 @@
+.git
+.vscode
+**/node_modules
+**/dist
+**/target
+**/.env
+**/.env.local
+*.md
+*.drawio
