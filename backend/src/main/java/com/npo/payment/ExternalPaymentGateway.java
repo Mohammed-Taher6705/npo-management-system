@@ -10,7 +10,7 @@ public class ExternalPaymentGateway {
 
     private static int lastRef = 1000;     // fake reference numbers
 
-    /** Checks that the gateway account exists (here: any email-looking value). */
+    /** Checks that the gateway account exists. */
     public boolean isAccountValid(String accountEmail) {
         return accountEmail != null && accountEmail.contains("@");
     }

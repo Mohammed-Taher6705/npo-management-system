@@ -10,12 +10,10 @@ import java.util.Date;
  */
 public abstract class DocumentGenerator {
 
-    // the template method (final: subclasses cannot change the order of the steps)
     public final String generate() {
         return createHeader() + createBody() + createFooter();
     }
 
-    // step 1: same for every document, only the title changes
     protected String createHeader() {
         return "ImpactHub\n"
                 + getTitle() + "\n"
@@ -23,16 +21,13 @@ public abstract class DocumentGenerator {
                 + "----------------------------------------\n";
     }
 
-    // step 2: each document has its own body
     protected abstract String createBody();
 
-    // step 3: hook - a default footer that subclasses may override
     protected String createFooter() {
         return "----------------------------------------\n"
                 + "Thank you for supporting ImpactHub.\n";
     }
 
-    // each document has its own title
     protected abstract String getTitle();
 
     protected String formatDate(Date date) {
