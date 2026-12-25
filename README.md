@@ -8,6 +8,13 @@ A management system for a non-profit organization: donations, volunteers, events
 | Controller + Model | Java 17, Spring Boot (web only) | `backend/` |
 | Database | MongoDB (plain Java driver, `DatabaseConnection` Singleton) | – |
 
+## Live site
+https://npo-management-system-production.up.railway.app
+
+Hosted on Railway (Docker) with a MongoDB Atlas database, built from the `hosting` branch. That branch adds
+`Dockerfile`, `.dockerignore` and one method in `WebConfig`, so Spring Boot also serves the built React pages.
+`MONGODB_URI` is set in Railway only, never in the repository. The site holds demo data only (login: step 4 below).
+
 ## Requirements
 - JDK 17+ and Maven
 - VS Code with the *Extension Pack for Java* and *Spring Boot Extension Pack*
