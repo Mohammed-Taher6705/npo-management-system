@@ -147,14 +147,12 @@ public class Event implements ISubject {
 
     // ----- State pattern -----
 
-    /** A completed or cancelled event is history: nothing about it can change. */
     private void requireOpen() {
         if (state.isClosed()) {
             throw new IllegalStateException("'" + title + "' is " + getStatus() + " and cannot be changed");
         }
     }
 
-    /** Asks the current state to move to the requested status; invalid moves throw IllegalStateException. */
     public void changeStatus(String target) {
         if ("ONGOING".equals(target)) {
             state.start(this);
@@ -167,7 +165,6 @@ public class Event implements ISubject {
         }
     }
 
-    /** Called only by the state objects: switch state, save, and notify every attendee. */
     void transitionTo(EventState next) {
         state = next;
         edit();
@@ -175,7 +172,6 @@ public class Event implements ISubject {
         notifyObservers();
     }
 
-    /** Undo of a status change (Command): puts back a status the normal moves cannot return to. */
     public void restoreStatus(String previousStatus) {
         EventState previous = EventState.fromName(previousStatus);
         if (!previous.getName().equals(previousStatus)) {
@@ -184,7 +180,6 @@ public class Event implements ISubject {
         transitionTo(previous);
     }
 
-    // ----- Extra: event reminder -----
 
     /** Sends a reminder to every registered attendee. Returns how many were reminded. */
     public int remind(String note) {
@@ -215,8 +210,7 @@ public class Event implements ISubject {
     }
 
     public boolean joinWaitingList(User u, ITicket t) {
-        if (!state.canRegister() || !isFull()
-                || find(registrations, u.getId()) != null || find(waitingList, u.getId()) != null) {
+        if (!state.canRegister() || !isFull() || find(registrations, u.getId()) != null || find(waitingList, u.getId()) != null) {
             return false;
         }
         waitingList.add(new Registration(u, t));
